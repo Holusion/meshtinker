@@ -1,5 +1,29 @@
 # normals
 
+Writes smooth normals on the triangle primitives that have none, or only flat ones (one per face). Both are usually a mistake made upstream, so normals default to smooth ([contributor guide](../AGENTS.md#constraints)). Normals of a primitive's own, smooth or split along hard edges, are kept.
+
+```sh
+meshtinker normals scan.glb smooth.gltf
+meshtinker normals work/
+```
+
+- **No seams:** normals are summed over positions, not vertices, and across the primitives that share a border, so UV seams and tiles leave no crease. Each face counts by its corner's angle, as in Blender.
+- **Creases:** edges whose faces meet at more than `--crease-angle` stay hard, so boxes and walls stay square. Noisy scans look more faceted than with a larger angle ([Creases](#creases)).
+- **Before `weld`:** every vertex at one position, on one side of its hard edges, gets the same normal, bit for bit, so that `weld` merges them afterwards.
+- **What changes:** rewritten primitives are written uncompressed, and lose their `TANGENT`, which viewers compute again. Unlit primitives get no normals. Points, lines, and primitives with morph targets (`morph-targets-kept`) or that can't be read (`normals-not-written`) are copied.
+- **Report:** the primitives whose normals were added, smoothed, kept, unlit or skipped, and their vertices and faces before and after. On a chain, it records no lossy round.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `--crease-angle DEGREES` | 30 | Edges whose faces meet at more than this angle stay hard: 0 keeps every edge hard, 180 none. |
+| `--keep-flat` |  | Keep flat normals (one per face) as they are: only primitives without normals get them. |
+
+`normals` also takes the [common options](commands.md#common-options).
+
+## How it works
+
 How `meshtinker normals` writes normals, and why. The code is `src/commands/normals/`, on the shared geometry editing of [gltf-io.md](gltf-io.md#editing). The groundwork, a survey of how 136 models store their normals, is [experiments/normals.md](experiments/normals.md).
 
 ## Which primitives get normals

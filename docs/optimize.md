@@ -1,5 +1,30 @@
 # optimize
 
+Optimizes a model in one step: it runs the [chain commands](commands.md) that suit the model on a chain of its own, and writes the result as `.glb` or `.gltf`.
+
+```sh
+meshtinker optimize scan.glb scan-opt.glb
+meshtinker optimize scan.glb scan-low.glb --quality Low
+meshtinker optimize scan.glb preview.glb --preset fast
+```
+
+- **Steps:** `import`, then `normals`, `weld`, `dedup`, `simplify`, `uv`, `ktx` or `avif`, and `compress`, each when the model needs it, then `export` ([Plan](#plan)).
+- **Quality:** `--quality` sets `simplify`'s error and the textures' size and quality, after eCorpus's presets. The default preset, `slow`, writes KTX2 textures, which stay compressed on the GPU. `--preset fast` makes a temporary model quickly, without `uv` and with AVIF at a low effort ([Presets](#presets)).
+- **GPU budget:** textures and geometry are fitted to 256 MB of GPU memory, best effort, by lowering the textures' size. Small images, and Draco or meshopt geometry, are kept as they are ([GPU budget](#gpu-budget)).
+- **Failures:** a step that fails is left out with a warning (`step-failed`), and the next one goes on from the stage before it. Only a failing `import` or `export` makes `optimize` fail. When the output would be larger than the input for little GPU memory saved, the input is written as imported (`input-kept`, [Guard](#guard)).
+- **Report:** the steps with their times, and the bytes and estimated GPU memory before and after. With `--json`, each step's own report too. Each step's warnings appear on stderr as it runs.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `--quality Q` | `High` | Geometry and texture quality, as eCorpus's presets name it: `Highest`, `High`, `Medium`, `Low` or `Thumb`. It sets `simplify`'s error and the textures' size and quality ([Presets](#presets)). |
+| `--preset P` | `slow` | `slow` for the asset to publish, with KTX2 textures. `fast` for a temporary model, made quickly: no `uv`, and AVIF at a low effort. |
+
+`optimize` also takes the [common options](commands.md#common-options).
+
+## How it works
+
 How `meshtinker optimize` turns a model into an optimized one in one step, and why. The code is `src/commands/optimize/`: `plan.cpp` decides which steps run, and everything else runs them.
 
 ```bash

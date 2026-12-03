@@ -1,5 +1,22 @@
 # weld
 
+Merges the vertices of each triangle primitive that are equal in every attribute and morph target, bit for bit, as glTF-Transform's `weld` does. Nothing changes for a viewer. Scans written three vertices per triangle shrink most, by 81 % on a 4.7-million-face scan, and `simplify` can only collapse edges between shared vertices.
+
+```sh
+meshtinker weld scan.glb welded.gltf
+meshtinker weld work/
+```
+
+- **Nothing moves:** vertices are never moved or averaged. Two at one position with different normals or texture coordinates stay apart ([What merges](#what-merges)).
+- **What's copied:** welded primitives are written uncompressed. Draco and meshopt primitives are copied, since their encoders merged vertices already, and so are primitives that share vertex data (`shared-vertices-kept`), and points and lines (`points-and-lines-kept`).
+- **Report:** the primitives welded, unchanged, compressed and skipped, and primitives, vertices and faces before and after. On a chain, it records no lossy round.
+
+## Options
+
+`weld` has no options of its own; it takes the [common options](commands.md#common-options).
+
+## How it works
+
 How `meshtinker weld` merges vertices, and why. The code is `src/commands/weld/`, on the shared geometry editing of [gltf-io.md](gltf-io.md#editing).
 
 ## What merges

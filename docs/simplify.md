@@ -1,5 +1,28 @@
 # simplify
 
+Reduces the triangles of every mesh with [meshoptimizer](https://github.com/zeux/meshoptimizer)'s simplifier, until the surface has moved by `--error`, a fraction of the scene's size (the longest side of its bounding box). There is no target face count: each primitive loses what the error allows.
+
+```sh
+meshtinker simplify scan.glb simplified.gltf
+meshtinker simplify --error 0.0005 work/
+```
+
+- **No cracks:** UV seams, and the borders primitives share, are kept, so that tiled scans don't crack ([Borders between primitives](#borders-between-primitives)).
+- **Noise goes:** disconnected parts smaller than the error, such as floating scan noise, are removed. A primitive that loses every triangle goes too (`primitive-removed`), with the material and images only it used.
+- **What's copied:** simplified primitives are written uncompressed. The others are copied, as are points and lines (`points-and-lines-kept`).
+- **Speed:** a 44-million-face scan in 4 meshes takes about 70 s at the default error, down to 937,000 faces, with a heap under 5 MB.
+- **Report:** the error asked for and the largest one reached, the primitives simplified, unchanged, removed and skipped, and primitives, vertices and faces before and after. On a chain, the error reached adds to `lossy.simplificationError`.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `--error E` | 0.001 | How far the surface may move, as a fraction of the scene's size. |
+
+`simplify` also takes the [common options](commands.md#common-options).
+
+## How it works
+
 How `meshtinker simplify` reduces a model's triangles, and why. The code is `src/commands/simplify/`, on the shared geometry editing of [gltf-io.md](gltf-io.md#editing).
 
 ## What it does

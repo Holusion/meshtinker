@@ -19,7 +19,7 @@ Command::Command(std::string name, std::string summary, const std::string& descr
     : name_(std::move(name)), summary_(std::move(summary)), kind_(kind),
       app_(description.empty() ? summary_ : summary_ + "\n\n" + description, "meshtinker " + name_) {
     app_.set_version_flag("--version", std::string("meshtinker ") + version(), "Print the version and exit");
-    // Help is the same whatever the terminal, so README blocks can be checked against it.
+    // Help is the same whatever the terminal, so the documentation can be checked against it.
     app_.get_formatter()->column_width(32);
 }
 

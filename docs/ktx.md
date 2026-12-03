@@ -1,5 +1,31 @@
 # ktx
 
+Encodes the scene's PNG, JPEG, WebP and AVIF images as KTX2 with Basis Universal, through `KHR_texture_basisu`, as eCorpus does with `ktx create`. KTX2 textures stay compressed on the GPU.
+
+```sh
+meshtinker ktx scan.gltf scan-ktx.gltf --max-size 4096
+meshtinker ktx work/
+```
+
+- **Codecs:** color slots get ETC1S in sRGB; normal maps, ORM and other data slots get UASTC in linear, with Zstandard ([Codec per slot](#codec-per-slot)). Every image gets a full mip chain, and sides rounded up to multiples of 4. Alpha goes when it is all 255, or only opaque materials sample the image.
+- **Sources:** a texture with a PNG or JPEG source and a WebP or AVIF alternative is encoded from the PNG or JPEG, the original ([images.md](images.md#formats)). Its other sources go, and `KHR_texture_basisu` becomes required ([Textures and sources](#textures-and-sources)).
+- **Left as they are**, with a warning: images already KTX2 (`image-already-compressed`), in a format the build doesn't decode (`image-format-unsupported`), used as color by one slot and as data by another (`image-color-space-conflict`), used only by slots `ktx` doesn't know (`image-slot-unknown`), or that can't be decoded.
+- **Speed:** large images are encoded one at a time on every CPU the process may use, small ones several at a time. DamagedHelmet's five 2k images take 16 s with a 365 MiB peak, a 4k scan texture 15 s and 1.1 GB.
+- **Processor:** on x86-64, encoding needs SSE 4.1 (x86-64-v2). On an older processor, `ktx` exits with 4 (`cpu-unsupported`).
+- **Report:** per image, its source and output, sizes, bytes and time, then the totals, with images under `--min-size` in `totals.small`. On a chain, each image adds a `lossy.imageEncoding` round, and one encoded lossily before warns (`repeated-lossy-image-encoding`). Run `uv` and other image commands before `ktx`: they leave KTX2 images as they are.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `--quality Q` | `High` | ETC1S quality, as eCorpus's presets name it: `Highest`, `High`, `Medium`, `Low` or `Thumb`, for quality levels 250, 240, 220, 180 and 128. UASTC is level 1 at every quality. |
+| `--max-size N` |  | Scale down images whose longest side is over N texels, keeping their aspect ratio. Without it, `ktx` doesn't resize. |
+| `--min-size N` |  | Leave images whose longest side is N texels or less as they are. |
+
+`ktx` also takes the [common options](commands.md#common-options).
+
+## How it works
+
 `meshtinker ktx` encodes the images of the scene as KTX2 with Basis Universal and references them through `KHR_texture_basisu`. It replaces glTF-Transform's `toktx` calls in eCorpus's `optimizeGlb.ts`. Decoding, resizing, memory and threads are shared with other commands and described in [images.md](images.md). Choosing the textures to encode, and pointing them at the new files, is shared with [`avif`](avif.md) (`texture::reencode`). The benchmark that set the presets is under [Measurements](#measurements).
 
 ```bash

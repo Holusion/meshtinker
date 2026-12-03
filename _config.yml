@@ -1,0 +1,126 @@
+# Documentation site, built by GitHub Pages from the repository root of
+# `main`, so that the README is the home page and every relative link between
+# Markdown files works on the site as it does on GitHub (jekyll-relative-links).
+# Pages need no front matter: navigation is set below, in `defaults`.
+# Local preview: bundle install && bundle exec jekyll serve
+
+title: meshtinker
+description: Analyse and optimize glTF 2.0 assets with little memory.
+remote_theme: just-the-docs/just-the-docs@v0.10.1
+plugins:
+  - jekyll-remote-theme
+
+logo: /docs/logo/meshtinker-logo-light.svg
+color_scheme: meshtinker
+search_enabled: true
+heading_anchors: true
+aux_links:
+  GitHub: https://github.com/Holusion/meshtinker
+  Releases: https://github.com/Holusion/meshtinker/releases
+back_to_top: true
+back_to_top_text: Back to top
+gh_edit_link: true
+gh_edit_link_text: Edit this page on GitHub
+gh_edit_repository: https://github.com/Holusion/meshtinker
+gh_edit_branch: main
+gh_edit_view_mode: tree
+
+# Theme overrides (colours, favicon) live under docs/ rather than at the root.
+includes_dir: docs/_jekyll/includes
+sass:
+  sass_dir: docs/_jekyll/sass
+
+# Only the README, AGENTS.md and docs/ are published. Links to other files of
+# the repository (vendor/README.md) are GitHub URLs.
+optional_front_matter:
+  remove_originals: true
+readme_index:
+  remove_originals: true
+exclude:
+  - CLAUDE.md
+  - TODO.md
+  - CMakeLists.txt
+  - Gemfile
+  - Gemfile.lock
+  - LICENSE
+  - build/
+  - cmake/
+  - include/
+  - out/
+  - src/
+  - test/
+  - tools/
+  - vendor/
+  - docs/_jekyll/
+  - docs/optimize-plan/*.dot
+
+# Navigation. A page with no entry here shows at the top level, sorted by
+# title: give each new document a parent and an order.
+defaults:
+  - scope: {path: ""}
+    values: {layout: default}
+  - scope: {path: README.md}
+    values: {nav_order: 1}
+
+  - scope: {path: docs/chains.md}
+    values: {nav_order: 2}
+
+  - scope: {path: docs/commands.md}
+    values: {nav_order: 3, has_children: true}
+  - scope: {path: docs/optimize.md}
+    values: {parent: Commands, nav_order: 1}
+  - scope: {path: docs/inspect.md}
+    values: {parent: Commands, nav_order: 2}
+  - scope: {path: docs/inspect-report.md}
+    values: {parent: Commands, nav_order: 3}
+  - scope: {path: docs/placeholder.md}
+    values: {parent: Commands, nav_order: 4}
+  - scope: {path: docs/import.md}
+    values: {parent: Commands, nav_order: 5}
+  - scope: {path: docs/normals.md}
+    values: {parent: Commands, nav_order: 6}
+  - scope: {path: docs/weld.md}
+    values: {parent: Commands, nav_order: 7}
+  - scope: {path: docs/dedup.md}
+    values: {parent: Commands, nav_order: 8}
+  - scope: {path: docs/simplify.md}
+    values: {parent: Commands, nav_order: 9}
+  - scope: {path: docs/uv.md}
+    values: {parent: Commands, nav_order: 10}
+  - scope: {path: docs/ktx.md}
+    values: {parent: Commands, nav_order: 11}
+  - scope: {path: docs/avif.md}
+    values: {parent: Commands, nav_order: 12}
+  - scope: {path: docs/compress.md}
+    values: {parent: Commands, nav_order: 13}
+  - scope: {path: docs/export.md}
+    values: {parent: Commands, nav_order: 14}
+
+  - scope: {path: docs/development.md}
+    values: {nav_order: 4, has_children: true}
+  - scope: {path: AGENTS.md}
+    values: {parent: Development, nav_order: 1, title: Contributor guide}
+  - scope: {path: docs/installing.md}
+    values: {parent: Development, nav_order: 2}
+  - scope: {path: docs/design.md}
+    values: {parent: Development, nav_order: 3, has_children: true}
+  - scope: {path: docs/normalized-profile.md}
+    values: {parent: Design, nav_order: 1}
+  - scope: {path: docs/chaining.md}
+    values: {parent: Design, nav_order: 2}
+  - scope: {path: docs/gltf-io.md}
+    values: {parent: Design, nav_order: 3}
+  - scope: {path: docs/files-and-memory.md}
+    values: {parent: Design, nav_order: 4}
+  - scope: {path: docs/images.md}
+    values: {parent: Design, nav_order: 5}
+  - scope: {path: docs/logs.md}
+    values: {parent: Design, nav_order: 6}
+  - scope: {path: docs/validation.md}
+    values: {parent: Development, nav_order: 4}
+  - scope: {path: docs/experiments/README.md}
+    values: {parent: Development, nav_order: 5, has_children: true}
+  - scope: {path: docs/experiments}
+    values: {parent: Experiments}
+  - scope: {path: docs/logo/README.md}
+    values: {parent: Development, nav_order: 6}
