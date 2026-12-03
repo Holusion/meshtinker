@@ -1,5 +1,22 @@
 # dedup
 
+Stores identical objects once: images with the same bytes, then samplers, textures, materials, accessors and meshes that are equal but for their name, as glTF-Transform's `dedup` does with its defaults. References point at the first of each, which keeps its name, and each node draws what it drew.
+
+```sh
+meshtinker dedup scan.glb deduped.gltf
+meshtinker dedup work/
+```
+
+- **What's left:** accessors in meshopt views, sparse accessors and accessors without a view. A merged accessor frees its bytes only when no other accessor uses its buffer view.
+- **Order:** run it after `weld` and before `simplify` ([In a chain](#in-a-chain)).
+- **Report:** the objects of each kind, and the bytes of buffer views and images, before and after.
+
+## Options
+
+`dedup` has no options of its own; it takes the [common options](commands.md#common-options).
+
+## How it works
+
 How `meshtinker dedup` stores identical objects once, and why. The code is `src/commands/dedup/`, on the shared editing of [gltf-io.md](gltf-io.md#editing): it points references at the first of each set of equal objects, and `gltf::prune` removes the rest.
 
 ## What merges

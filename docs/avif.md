@@ -1,5 +1,32 @@
 # avif
 
+Encodes the scene's PNG, JPEG and WebP images as AVIF, through `EXT_texture_avif`. It's the web-image alternative to [`ktx`](ktx.md): smaller downloads, but textures that decode to RGBA8 on the GPU. [A comparison](experiments/webp-avif.md) chose AVIF and set the presets.
+
+```sh
+meshtinker avif scan.gltf scan-avif.gltf
+meshtinker avif work/
+```
+
+- **Subsampling:** color slots get 4:2:0; normal maps, ORM and other data slots 4:4:4; gray images 4:0:0. Alpha goes when it is all 255, or only opaque materials sample the image.
+- **Sources:** the textures' PNG, JPEG and WebP sources go, and `EXT_texture_avif` becomes required: browsers without AVIF (Safari and iOS before 16, Edge before 121) can't load the model. KTX2 textures are kept.
+- **Left as they are:** images whose AVIF isn't smaller (`notSmaller` in the report), images under `--min-size`, and with a warning, WebP images in builds without libwebp (`image-format-unsupported`), images only unknown slots use (`image-slot-unknown`), and images that can't be decoded.
+- **Speed:** at the default effort, a 4k scan texture takes 3.4 s with a 297 MiB peak, three 8k textures 25 s and 1.6 GiB. That effort is within 10 % of the slowest one's size, at a quarter of effort 4's time.
+- **Report:** per image, its source and output, sizes, bytes and time, then the totals. On a chain, each image adds a `lossy.imageEncoding` round. Run `uv` and other image commands before `avif`: they leave AVIF images as they are.
+- **Build:** `avif` needs libavif and libaom, which the build downloads ([building from source](installing.md#building-from-source)). `-DMESHTINKER_AVIF=OFF` builds without them, and without `avif`.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `--quality Q` | `High` | Quality, as eCorpus's presets name it: `Highest`, `High`, `Medium`, `Low` or `Thumb`, for libavif quality 80, 65, 50, 40 and 30. |
+| `--effort E` | 3 | Encoder effort, 0 (fastest) to 9, as sharp counts it. 0 and 1 inflate some images. |
+| `--max-size N` |  | Scale down images whose longest side is over N texels, keeping their aspect ratio. |
+| `--min-size N` |  | Leave images whose longest side is N texels or less as they are. |
+
+`avif` also takes the [common options](commands.md#common-options).
+
+## How it works
+
 `meshtinker avif` encodes the images of the scene as AVIF and references them through `EXT_texture_avif`. It is the web-image alternative to [`ktx`](ktx.md): smaller downloads, but textures that decode to RGBA8 on the GPU, where KTX2 stays block-compressed ([webp-avif.md](experiments/webp-avif.md#support)). Decoding, resizing, memory and threads are shared with other commands and described in [images.md](images.md). Choosing the textures to encode, and pointing them at the new files, is shared with `ktx` (`texture::reencode`, `include/meshtinker/texture/reencode.hpp`).
 
 ```bash
@@ -11,7 +38,7 @@ meshtinker avif in.gltf out/ --quality Low --effort 2 --max-size 2048
 
 libavif with libaom's AV1 encoder, as sharp, and therefore glTF-Transform's `textureCompress`, uses them. AVIF is about 25 % smaller than WebP at equal rendered SSIMULACRA2, with the same browser and three.js support for 0.5 % fewer users ([webp-avif.md](experiments/webp-avif.md)). That's why it is AVIF and not WebP.
 
-- **Versions:** libavif 1.4.2 and libaom 3.15.3, built from release archives that the build downloads, with nasm 3.02 for libaom's x86 code ([vendor/README.md](../vendor/README.md#downloaded-at-build-time)). They are compiled into `meshtinker-avif`, and nothing is loaded at run time. A build without network access sets `-DMESHTINKER_AVIF=OFF`, or `MESHTINKER_DOWNLOAD_DIR` to a folder holding the archives.
+- **Versions:** libavif 1.4.2 and libaom 3.15.3, built from release archives that the build downloads, with nasm 3.02 for libaom's x86 code ([vendor/README.md](https://github.com/Holusion/meshtinker/blob/main/vendor/README.md#downloaded-at-build-time)). They are compiled into `meshtinker-avif`, and nothing is loaded at run time. A build without network access sets `-DMESHTINKER_AVIF=OFF`, or `MESHTINKER_DOWNLOAD_DIR` to a folder holding the archives.
 - **libaom's mode:** libavif encodes a still image in libaom's all-intra mode, with `tune=iq`, libaom's tuning for perceptual quality on still images, from libaom 3.13. That tuning, and full chroma on data maps, is why `avif`'s output scores 0.5 to 8 points of SSIMULACRA2 above the study's vips AVIF at the same quality and a similar size ([Results](#results)).
 - **Tiles:** libavif's automatic tiling splits a large image so that libaom spreads it over every thread.
 - **Conversion:** RGB to YUV is libavif's own, without libyuv.
@@ -61,7 +88,7 @@ An image whose AVIF isn't smaller than its source keeps its source, and its text
   - an image only slots unknown to `avif` use (`image-slot-unknown`).
 - **Files:** the new image keeps the source image's `name`, `extras` and extensions, and its file keeps the source's stem: `wall.jpg` becomes `wall.avif`. Each file is written as soon as it is encoded.
 
-`ktx` and `avif` leave each other's textures alone: `ktx` can't decode AVIF, and `avif` keeps KTX2. Run one of them, after every other image command ([chaining.md](chaining.md#step-order)).
+`ktx` and `avif` leave each other's textures alone: `ktx` can't decode AVIF, and `avif` keeps KTX2. Run one of them, after every other image command ([chaining.md](chaining.md#meta-commands)).
 
 ## Report
 

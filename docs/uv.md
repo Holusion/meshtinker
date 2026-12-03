@@ -1,6 +1,28 @@
 # uv
 
-`meshtinker uv` packs the UV charts of each material more tightly and bakes the material's textures into the new layout, so that fewer texels are wasted. `inspect` measures the waste as texture occupancy (README). Decoding, resizing, memory and threads are shared with other commands and described in [images.md](images.md). The prototype is `../mesh-pipeline/src/objatlas`, which re-charts one tile with [xatlas](https://github.com/jpcy/xatlas) and resamples its textures.
+Packs the UV charts of each material tighter, and bakes its textures into the new layout, so that fewer texels are wasted: [`inspect`](inspect.md)'s texture occupancy is the measure.
+
+```sh
+meshtinker uv scan.glb packed.gltf
+meshtinker uv work/
+```
+
+- **No resampling:** charts are only moved, by whole texels, so baking copies texels. Only texture coordinates change, and no vertex is added. Materials that share images are packed together, and a material's images share one layout.
+- **PNG out:** the baked images are PNG. Run `ktx` or `avif` after `uv`.
+- **Left as they are:** materials whose images wouldn't lose 10 % of their texels, and with a warning, materials `uv` can't repack, such as those with KTX2, WebP or AVIF images or a texture transform ([Left as they are](#left-as-they-are)).
+- **Report:** per group of materials, its status, charts, image sizes, texels and occupancy before and after, and the time. On a chain, a PNG adds no lossy round.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `--max-size N` |  | Scale down baked images whose longest side is over N texels, keeping their aspect ratio. |
+
+`uv` also takes the [common options](commands.md#common-options).
+
+## How it works
+
+`meshtinker uv` packs the UV charts of each material more tightly and bakes the material's textures into the new layout, so that fewer texels are wasted. `inspect` measures the waste as texture occupancy ([inspect.md](inspect.md)). Decoding, resizing, memory and threads are shared with other commands and described in [images.md](images.md). The prototype is `../mesh-pipeline/src/objatlas`, which re-charts one tile with [xatlas](https://github.com/jpcy/xatlas) and resamples its textures.
 
 ```bash
 meshtinker uv in.gltf out/

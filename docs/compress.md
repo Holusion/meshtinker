@@ -1,5 +1,23 @@
 # compress
 
+Quantizes and compresses the geometry with `EXT_meshopt_compression`, in the preset of glTF-Transform's `meshopt({level: "high"})`: 14-bit positions, 8-bit normals, 12-bit texture coordinates, 8-bit colors and weights, with primitives reordered for the vertex cache first.
+
+```sh
+meshtinker compress scan.glb compressed.gltf
+meshtinker compress work/
+```
+
+- **One grid:** positions go on one grid for the whole scene, so that a scan's tiles quantize their shared borders the same way, and the grid's scale goes into the node transforms ([Positions and node transforms](#positions-and-node-transforms)). Skinned, instanced and morphed meshes keep float positions.
+- **Once:** Draco primitives (`draco-kept`) and meshopt ones are copied, so compressing twice changes nothing. Run it after every other geometry command.
+- **Speed:** a 44-million-face scan's 1.32 GB of geometry becomes 207 MB in 20 s, with a heap under 6 MB.
+- **Report:** the primitives compressed and kept, the meshes quantized or kept float, the nodes added, and the geometry's bytes before and after. On a chain, it records its quantization in `lossy`, and warns (`repeated-quantization`) when geometry was quantized already, such as a Draco source's.
+
+## Options
+
+`compress` has no options of its own; it takes the [common options](commands.md#common-options).
+
+## How it works
+
 How `meshtinker compress` quantizes and compresses geometry, and why. The code is `src/commands/compress/`, on the shared geometry editing of [gltf-io.md](gltf-io.md#editing).
 
 ## The preset

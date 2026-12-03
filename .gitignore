@@ -3,3 +3,6 @@
 /out/
 /test/corpus.local.json
 *.swp
+/_site/
+/.jekyll-cache/
+/Gemfile.lock

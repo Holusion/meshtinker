@@ -1,6 +1,27 @@
 # Placeholder
 
-`meshtinker placeholder` builds a low-poly stand-in for a model, to display while the model is processed. It needs the right silhouette quickly, not fidelity. It follows objtools' `placeholder` command (branch `model_placeholder` of `../objtools`, `docs/wiki/Placeholders.md`), with fewer settings, and without texturing for now. The README gives its options and report.
+Builds a low-poly, untextured stand-in for a model, to show while the model is processed. It overlays what the default scene shows at rest.
+
+```sh
+meshtinker placeholder scan.glb stand-in.gltf
+```
+
+- **Size:** set by `--resolution` and the model's shape, not by its face count: a few hundred to a few thousand faces at the default resolution, about 58,000 at 128 for a 44-million-face scan. That scan takes a few seconds, with a heap under 20 MB.
+- **Approximate on purpose:** it may cut slightly into the model, and bevels sharp edges by about one cell. Interior geometry is left out, holes stay open down to a few cells, and open surfaces become thin sheets. Small parts far from the model, such as scan noise, are left out (`small-parts-left-out`), and so are points and lines. A part that fits in one cell disappears: a scene of objects far apart may need a higher `--resolution`.
+- **Output:** a `.gltf` and its `.bin`, in the normalized profile. It reads and writes files only, not chains: its output isn't the next version of its input.
+- **Report:** the source's face count, the grid (`resolution`, `cells`, `cellSize`, refit `passes`, `droppedParts`), and the output's vertices, faces and files.
+
+## Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `--resolution N` | 16 | Cells along the model's longest axis, 2 to 128. Higher keeps smaller parts and details, for more faces. |
+
+`placeholder` also takes the [common options](commands.md#common-options).
+
+## How it works
+
+`meshtinker placeholder` builds a low-poly stand-in for a model, to display while the model is processed. It needs the right silhouette quickly, not fidelity. It follows objtools' `placeholder` command (branch `model_placeholder` of `../objtools`, `docs/wiki/Placeholders.md`), with fewer settings, and without texturing for now.
 
 Decimation scales poorly for this purpose: edge-collapse methods hold the whole mesh's connectivity in memory, and their quality falls at extreme ratios. A placeholder instead samples the model's surface onto a coarse grid, in one pass whose output size doesn't depend on the input.
 

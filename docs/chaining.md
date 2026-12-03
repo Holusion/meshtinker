@@ -1,6 +1,6 @@
-# Chaining commands
+# How chains work
 
-Commands can be run one after another on a *chain*: a directory that holds each step's result as a numbered *stage*. A user chains commands by hand with no file names to wire, and meta-commands such as `optimize` chain them the same way. The README documents the commands; this is how chains work and why. The code is `include/meshtinker/chain/` (records, stages, the lock), `cli::Command` (positionals by command kind) and `common::Outputs` (publishing, linking).
+Commands can be run one after another on a *chain*: a directory that holds each step's result as a numbered *stage*. A user chains commands by hand with no file names to wire, and meta-commands such as `optimize` chain them the same way. [Chains](chains.md) explains how to use them; this is how they work and why. The code is `include/meshtinker/chain/` (records, stages, the lock), `cli::Command` (positionals by command kind) and `common::Outputs` (publishing, linking).
 
 ```bash
 meshtinker import foo.glb work/          # output is a directory: creates the chain, stage 000
