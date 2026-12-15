@@ -116,6 +116,8 @@ defaults:
     values: {parent: Design, nav_order: 5}
   - scope: {path: docs/logs.md}
     values: {parent: Design, nav_order: 6}
+  - scope: {path: docs/rebake.md}
+    values: {parent: Design, nav_order: 7, title: rebake (planned)}
   - scope: {path: docs/validation.md}
     values: {parent: Development, nav_order: 4}
   - scope: {path: docs/experiments/README.md}
