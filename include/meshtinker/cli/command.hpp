@@ -77,6 +77,13 @@ public:
     // Options left out of --help, for measurements.
     void addHiddenOption(const std::string& name, std::uint32_t& value);
     void addHiddenOption(const std::string& name, double& value);
+    // --source and --source-stage, for a transform that also reads an
+    // earlier version of its input (rebake, docs/chaining.md#command-kinds):
+    // --source names it in file mode, where it is required; in chain mode it
+    // is a stage of the chain, --source-stage N or by default the newest
+    // ancestor of the input stage that no simplification touched. Declare it
+    // after the positionals.
+    void addSource(const std::string& help);
     // --json: print the result as one JSON object on stdout, even on failure.
     void addJsonOption();
     // --trusted: let the model reference files outside its folder.
@@ -96,6 +103,10 @@ public:
     // The model to read: the input as given, or the last stage's model when
     // the input is a chain.
     const std::filesystem::path& input() const { return resolved_input_; }
+    // The source model addSource() resolved, or empty without it.
+    const std::filesystem::path& source() const { return source_; }
+    // The source's stage in chain mode, or empty.
+    const std::optional<chain::StageName>& sourceStage() const { return source_stage_; }
     // The input as given on the command line.
     const std::filesystem::path& inputArgument() const { return input_; }
 
@@ -148,6 +159,8 @@ private:
     // Decides between file and chain mode once the command line is parsed.
     void resolve();
     bool hasOutput() const;
+    // Resolves --source and --source-stage once the input is.
+    void resolveSource();
 
     std::string name_;
     std::string summary_;
@@ -157,6 +170,11 @@ private:
     std::filesystem::path input_;
     std::filesystem::path resolved_input_;
     std::optional<std::filesystem::path> output_;
+    bool has_source_ = false;
+    std::optional<std::filesystem::path> source_argument_;
+    std::optional<std::uint64_t> source_stage_number_;
+    std::filesystem::path source_;
+    std::optional<chain::StageName> source_stage_;
     CLI::Option* output_option_ = nullptr;
     bool json_ = false;
     common::LogLevel log_level_ = common::LogLevel::info;

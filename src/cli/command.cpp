@@ -132,6 +132,14 @@ void Command::addJsonOption() {
     app_.add_flag("--json", json_, "Print the result as one JSON object on stdout, even on failure");
 }
 
+void Command::addSource(const std::string& help) {
+    has_source_ = true;
+    app_.add_option("--source", source_argument_, help + " (required unless INPUT is a chain)")->type_name("FILE");
+    app_.add_option("--source-stage", source_stage_number_,
+                    "In a chain, the stage to read the source from: by default the newest one before simplification")
+        ->type_name("N");
+}
+
 void Command::addTrustedOption() {
     app_.add_flag("--trusted", trusted_,
                   "Let the model reference files outside its folder: absolute paths, `..` leading out, symlinks");
@@ -188,6 +196,61 @@ void Command::resolve() {
     }
     chain_ = chain::Chain::open(input_);
     resolved_input_ = chain_->model(chain_->last());
+}
+
+// Following `parent` from the input stage, the first stage whose lossy
+// simplificationError is absent or 0: at full resolution, after whatever
+// weld or normals did (docs/chaining.md#command-kinds).
+void Command::resolveSource() {
+    if (!has_source_) {
+        return;
+    }
+    if (!stage_) {
+        if (source_stage_number_) {
+            throw usageFailure("--source-stage needs INPUT to be a chain");
+        }
+        if (!source_argument_) {
+            throw usageFailure("--source is required unless INPUT is a chain");
+        }
+        std::error_code error;
+        if (!std::filesystem::exists(*source_argument_, error)) {
+            throw common::systemFailure(ENOENT, common::Side::input, "file-unreadable",
+                                        "cannot open '" + source_argument_->filename().u8string() + "'");
+        }
+        source_ = *source_argument_;
+        return;
+    }
+    if (source_argument_) {
+        throw usageFailure("INPUT is a chain: the source is one of its stages, which --source-stage picks");
+    }
+    const chain::Chain chain = chain::Chain::open(stage_->chainDirectory());
+    if (source_stage_number_) {
+        source_stage_ = chain.stage(*source_stage_number_);
+        source_ = chain.model(*source_stage_);
+        return;
+    }
+    std::optional<chain::StageName> stage = chain::parseStageName(stage_->parentModel()->parent_path().filename().u8string());
+    while (stage) {
+        const chain::Json record = chain.record(*stage);
+        const auto lossy = record.find("lossy");
+        double error = 0;
+        if (lossy != record.end() && lossy->is_object()) {
+            const auto found = lossy->find("simplificationError");
+            if (found != lossy->end() && found->is_number()) {
+                error = found->get<double>();
+            }
+        }
+        if (error == 0) {
+            source_stage_ = stage;
+            source_ = chain.model(*stage);
+            return;
+        }
+        const auto parent = record.find("parent");
+        stage = parent != record.end() && parent->is_string() ? chain::parseStageName(parent->get<std::string>())
+                                                              : std::nullopt;
+    }
+    throw common::Failure(common::ExitCode::input_rejected, "source-stage-missing",
+                          "no stage of the chain is unsimplified: pick the source with --source-stage");
 }
 
 std::filesystem::path Command::outputDirectory() const {
@@ -324,6 +387,7 @@ int Command::run(int argc, char** argv, const std::function<int()>& body) {
     argv_.assign(argv, argv + argc);
     try {
         resolve();
+        resolveSource();
         const int code = body();
         diagnostics_.log();
         return code;

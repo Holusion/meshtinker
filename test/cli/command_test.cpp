@@ -366,3 +366,58 @@ TEST_CASE(workspace_default_follows_the_positionals) {
     writer.addWorkspaceOptions();
     CHECK(writer.app().get_option("--tmp-dir")->get_description().find("(default: the output's directory)") != std::string::npos);
 }
+
+// A transform that reads a source too (rebake): in a chain, the newest
+// ancestor of the input stage that no simplification touched, or the stage
+// --source-stage numbers; in file mode, --source.
+TEST_CASE(source_is_the_newest_unsimplified_stage) {
+    const fs::path root = test::workDirectory("cli/source");
+    std::ofstream(root / "scan.glb") << "source";
+    const std::string work = (root / "work").string();
+    const auto stageWith = [&](const char* name, double error) {
+        cli::Command command(name, "Stage", "", cli::Kind::transform);
+        declare(command);
+        const Result result = runCommand(command, {work}, [&command, error] {
+            if (error > 0) {
+                command.stage()->lossy().addError("simplificationError", error);
+            }
+            return writeModel(command)();
+        });
+        CHECK_EQ(result.code, 0);
+    };
+    {
+        cli::Command import("import", "Import", "", cli::Kind::constructor);
+        declare(import);
+        CHECK_EQ(runCommand(import, {(root / "scan.glb").string(), work}, writeModel(import)).code, 0);
+    }
+    stageWith("weld", 0);
+    stageWith("simplify", 0.01);
+    stageWith("normals", 0);
+    const chain::Chain chain = chain::Chain::open(work);
+    const auto rebake = [&](std::vector<std::string> arguments, std::string& source) {
+        cli::Command command("rebake", "Rebake", "", cli::Kind::transform);
+        declare(command);
+        command.addSource("The detailed model");
+        return runCommand(command, std::move(arguments), [&command, &source] {
+            source = command.source().string();
+            return 0;
+        });
+    };
+    std::string source;
+    // 003-normals and 002-simplify carry the simplification: 001-weld doesn't.
+    CHECK_EQ(rebake({work}, source).code, 0);
+    CHECK_EQ(source, chain.model(chain.stage(1)).string());
+    CHECK_EQ(rebake({"--source-stage", "0", work}, source).code, 0);
+    CHECK_EQ(source, chain.model(chain.stage(0)).string());
+    CHECK_EQ(rebake({"--source-stage", "9", work}, source).code, 1);
+    // A chain takes no --source, and a file needs one, and no --source-stage.
+    CHECK_EQ(rebake({"--source", (root / "scan.glb").string(), work}, source).code, 2);
+    const std::string low = (root / "scan.glb").string();
+    const std::string out = (root / "baked.gltf").string();
+    CHECK_EQ(rebake({low, out}, source).code, 2);
+    CHECK_EQ(rebake({"--source-stage", "0", "--source", low, low, out}, source).code, 2);
+    CHECK_EQ(rebake({"--source", (root / "missing.glb").string(), low, out}, source).code, 1);
+    source.clear();
+    CHECK_EQ(rebake({"--source", low, low, out}, source).code, 0);
+    CHECK_EQ(source, low);
+}
