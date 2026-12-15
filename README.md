@@ -60,6 +60,7 @@ Chain commands each do one step. They run on a [chain](#chains), `meshtinker <co
 | [`weld`](docs/weld.md) | Merge identical vertices |
 | [`dedup`](docs/dedup.md) | Store identical images, materials, meshes and accessors once |
 | [`simplify`](docs/simplify.md) | Reduce the triangles, within an error bound |
+| [`rebake`](docs/rebake.md) | Bake a detailed model's textures onto a simplified one |
 | [`uv`](docs/uv.md) | Pack the UV charts tighter, and bake the textures to match |
 | [`ktx`](docs/ktx.md) | Encode the images as KTX2, which stays compressed on the GPU |
 | [`avif`](docs/avif.md) | Encode the images as AVIF, smaller to download |

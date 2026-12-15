@@ -229,7 +229,11 @@ void Command::resolveSource() {
         source_ = chain.model(*source_stage_);
         return;
     }
-    std::optional<chain::StageName> stage = chain::parseStageName(stage_->parentModel()->parent_path().filename().u8string());
+    const std::optional<std::filesystem::path>& input_model = stage_->parentModel();
+    if (!input_model) {
+        throw std::logic_error("a transform's stage has a parent");
+    }
+    std::optional<chain::StageName> stage = chain::parseStageName(input_model->parent_path().filename().u8string());
     while (stage) {
         const chain::Json record = chain.record(*stage);
         const auto lossy = record.find("lossy");

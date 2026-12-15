@@ -1494,6 +1494,111 @@ fixtures['refs-symlink'] = confinement('Symlink', (b, dir) => {
   writeExpected(dir, { description: 'The buffer URI is linked.bin, a symlink to ../real.bin outside the model folder.', expect: 'rejected without --trusted' });
 });
 
+// ------------------------------------------------------------------------------------------------ rebake
+
+/** A PNG whose texel (i, j) is `color(u, v)` at its centre, [r, g, b] in 0..255. */
+function functionPng(w, h, color) {
+  const data = Buffer.alloc(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const [r, g, bl] = color((i + 0.5) / w, (j + 0.5) / h);
+      data.set([Math.round(r), Math.round(g), Math.round(bl), 255], (j * w + i) * 4);
+    }
+  }
+  return sharp(data, { raw: { width: w, height: h, channels: 4 } }).png({ compressionLevel: 9 }).toBuffer();
+}
+
+// The colour at world (x, z) of bake-terrain: red along x, green along z, and
+// each tile's own blue. test/rebake/rebake_test.cpp computes the same.
+const terrainHeight = (x, z) => 0.05 * Math.sin(3 * x) * Math.cos(2 * z);
+const terrainColor = (x, z, tile) => [255 * x / 2, 255 * z / 2, 60 + 60 * tile];
+
+fixtures['bake-terrain'] = async (dir) => {
+  // A bumpy terrain, 2 by 2 units, Y up, in four tiles: one primitive,
+  // material and image each, as tiled scans write them. Each image holds its
+  // tile's colours as a function of position, so a bake can be checked at
+  // any point of any surface baked from it.
+  const b = new Builder();
+  const clamp = b.add('samplers', { magFilter: LINEAR, minFilter: LINEAR, wrapS: CLAMP, wrapT: CLAMP });
+  const n = 16;
+  const primitives = [];
+  for (let tile = 0; tile < 4; tile++) {
+    const tx = tile % 2, tz = Math.floor(tile / 2);
+    const positions = [], uvs = [], indices = [];
+    for (let j = 0; j <= n; j++) {
+      for (let i = 0; i <= n; i++) {
+        const x = tx + i / n, z = tz + j / n;
+        positions.push(x, terrainHeight(x, z), z);
+        uvs.push(i / n, j / n);
+      }
+    }
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const a = j * (n + 1) + i, c = a + 1, bb = a + n + 1, d = bb + 1;
+        // Counter-clockwise seen from +Y.
+        indices.push(a, bb, c, c, bb, d);
+      }
+    }
+    const image = b.image(`tile-${tile}.png`, await functionPng(64, 64, (u, v) => terrainColor(tx + u, tz + v, tile)), 'image/png');
+    const material = b.add('materials', { name: `Tile${tile}`, pbrMetallicRoughness: { baseColorTexture: { index: b.texture(image, clamp) }, metallicFactor: 0, roughnessFactor: 0.8 } });
+    primitives.push({ attributes: { POSITION: b.floats(positions, 'VEC3'), TEXCOORD_0: b.floats(uvs, 'VEC2') }, indices: b.indices(indices), material });
+  }
+  const { node } = b.meshNode(primitives, {}, 'Terrain');
+  b.json.scene = b.scene([node]);
+  b.write(path.join(dir, 'bake-terrain.gltf'));
+  writeExpected(dir, {
+    description: 'A bumpy terrain of 2 by 2 units in four tiles, one primitive, material and 64² image each: red grows along x, green along z, blue says the tile (60, 120, 180, 240), so a bake can be checked anywhere.',
+    geometry: { primitives: 4, vertices: 4 * 17 * 17, faces: 4 * 2 * 16 * 16 },
+    bounds: { min: [0, -0.05, 0], max: [2, 0.05, 2], tolerance: 0.01 },
+    images: [0, 1, 2, 3].map((tile) => ({ name: `tile-${tile}`, mimeType: 'image/png', width: 64, height: 64 })),
+  });
+};
+
+/** A quad in the plane z, from (x0, y0) to (x1, y1), facing +z or -z. */
+function facingQuad(b, { x0, y0, x1, y1, z, facing, uv = true }) {
+  const attributes = {
+    POSITION: b.floats([x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z], 'VEC3'),
+    NORMAL: b.floats([0, 0, facing, 0, 0, facing, 0, 0, facing, 0, 0, facing], 'VEC3'),
+  };
+  if (uv) attributes.TEXCOORD_0 = b.floats([0, 1, 1, 1, 1, 0, 0, 0], 'VEC2');
+  return { attributes, indices: b.indices(facing > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) };
+}
+
+fixtures['bake-wall'] = async (dir) => {
+  // A wall 0.02 thick: red facing +z at z = 0, blue facing -z at z = -0.02.
+  const b = new Builder();
+  const solid = async (name, color) => b.add('materials', { name, pbrMetallicRoughness: { baseColorTexture: { index: b.texture(b.image(`${name.toLowerCase()}.png`, await functionPng(8, 8, () => color), 'image/png')) } } });
+  const red = await solid('Red', [200, 40, 40]);
+  const blue = await solid('Blue', [40, 40, 200]);
+  const { node } = b.meshNode([
+    { ...facingQuad(b, { x0: 0, y0: 0, x1: 1, y1: 1, z: 0, facing: 1 }), material: red },
+    { ...facingQuad(b, { x0: 0, y0: 0, x1: 1, y1: 1, z: -0.02, facing: -1 }), material: blue },
+  ], {}, 'Wall');
+  b.json.scene = b.scene([node]);
+  b.write(path.join(dir, 'bake-wall.gltf'));
+  writeExpected(dir, {
+    description: 'A wall 0.02 thick, 1 by 1: a red face towards +z at z = 0 and a blue one towards -z at z = -0.02, closer together than the ray distance rebake measures against bake-wall-low.',
+    geometry: { primitives: 2, vertices: 8, faces: 4 }, bounds: { min: [0, 0, -0.02], max: [1, 1, 0], tolerance: 0.000001 },
+    images: [{ name: 'red', mimeType: 'image/png', width: 8, height: 8 }, { name: 'blue', mimeType: 'image/png', width: 8, height: 8 }],
+  });
+};
+
+fixtures['bake-wall-low'] = (dir) => {
+  // The low-poly side of bake-wall: its faces 0.02 out from the wall's, and
+  // 0.1 past its edges, untextured.
+  const b = new Builder();
+  const { node } = b.meshNode([
+    facingQuad(b, { x0: -0.1, y0: -0.1, x1: 1.1, y1: 1.1, z: 0.02, facing: 1, uv: false }),
+    facingQuad(b, { x0: -0.1, y0: -0.1, x1: 1.1, y1: 1.1, z: -0.04, facing: -1, uv: false }),
+  ], {}, 'WallLow');
+  b.json.scene = b.scene([node]);
+  b.write(path.join(dir, 'bake-wall-low.gltf'));
+  writeExpected(dir, {
+    description: 'The low-poly side of bake-wall: two untextured quads 0.02 out from its faces, reaching 0.1 past its edges, where only the fallback or nothing finds the wall.',
+    geometry: { primitives: 2, vertices: 8, faces: 4 }, bounds: { min: [-0.1, -0.1, -0.04], max: [1.1, 1.1, 0.02], tolerance: 0.000001 },
+  });
+};
+
 // ------------------------------------------------------------------------------------------------ main
 
 const names = process.argv.slice(2);

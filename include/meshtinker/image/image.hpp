@@ -74,6 +74,12 @@ Size fittedSize(Size size, std::uint32_t max_size, std::uint32_t multiple);
 // premultiplied by it while filtering.
 Image resize(const Image& image, Size size, Content content, bool alpha);
 
+// Fills the texels `mask` leaves at 0 by push-pull: each coarser level
+// averages the covered texels below it, then every empty texel takes its
+// parent's value, coarsest first. Charts then don't bleed black into their
+// mips (docs/uv.md, docs/rebake.md). `mask` (one byte per texel) is used up.
+void fill(Image& image, std::vector<std::uint8_t>& mask);
+
 // Encodes `image` as PNG, with `channels` channels (3 drops alpha), at
 // compression level 1: writing time matters more than size here
 // (docs/images.md#writing).
