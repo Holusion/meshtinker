@@ -24,7 +24,7 @@ meshtinker rebake work/
 - meshoptimizer never collapses across a UV seam, and scans have many: their charts are small and fragmented.
 - `simplify` locks the borders that primitives share, so that tiles don't crack.
 
-On a photogrammetry terrain (the Palmyre site, 475 million faces in 92 UDIM tiles), keep-UV simplification stalls at 60 to 150 faces/m², where a thumbnail needs a few thousand faces for a whole tile. Shrinking a fragmented atlas to 512 or 1024 texels also bleeds colour across its charts.
+On a photogrammetry terrain scan (475 million faces in 92 UDIM tiles), keep-UV simplification stalls at 60 to 150 faces/m², where a thumbnail needs a few thousand faces for a whole tile. Shrinking a fragmented atlas to 512 or 1024 texels also bleeds colour across its charts.
 
 `rebake` drops the old UVs. Simplification then only follows the surface (`simplify --positions-only`), and the textures are carried across by sampling the detailed model at each texel of a new atlas.
 
@@ -130,7 +130,7 @@ There is no reference output to compare against, so ctest checks properties ([va
 - **A thin wall** with a different colour on each side, closer together than D: each side bakes its own colour.
 - **A low-poly edge past the source's edge:** the fallback fills it, and the report counts it.
 - **Padding:** the mip at `size/32` of the atlas has no black texel.
-- **On real models:** `tools/validate.mjs`, renders of source and output (`tools/viewer/`) at the same face count against `simplify` with kept UVs, and Blender's bake ("Selected to Active") of the same pair as an independent reference. Palmyre's tiles are the first real case.
+- **On real models:** `tools/validate.mjs`, renders of source and output (`tools/viewer/`) at the same face count against `simplify` with kept UVs, and Blender's bake ("Selected to Active") of the same pair as an independent reference. The terrain scan's tiles are the first real case.
 
 ## Later
 
