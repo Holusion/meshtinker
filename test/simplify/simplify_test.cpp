@@ -26,12 +26,17 @@ struct Run {
     fs::path model;
 };
 
-Run run(const std::string& fixture, double error = simplify::default_error) {
+Run run(const std::string& fixture, double error = simplify::default_error, bool lock_border = false,
+        bool positions_only = false) {
     const test::Fixture& f = test::fixture(fixture.c_str());
-    const fs::path directory = test::workDirectory("simplify/" + fixture + "-" + std::to_string(error));
+    const fs::path directory = test::workDirectory("simplify/" + fixture + "-" + std::to_string(error) +
+                                                   (lock_border ? "-lock-border" : "") +
+                                                   (positions_only ? "-positions-only" : ""));
     Run result;
     simplify::Options options;
     options.error = error;
+    options.lock_border = lock_border;
+    options.positions_only = positions_only;
     common::Workspace workspace(directory, false);
     common::Outputs outputs;
     result.report = simplify::simplify(f.model, directory, fixture, options, workspace, outputs, result.diagnostics);
@@ -193,6 +198,75 @@ TEST_CASE(borders_between_primitives_stay_sealed) {
     }
 }
 
+namespace {
+
+// The positions on the scene's open borders: ends of edges, compared by
+// position across primitives, that only one triangle uses.
+std::set<std::array<float, 3>> openBorder(const Document& document) {
+    std::map<std::pair<std::array<float, 3>, std::array<float, 3>>, int> edges;
+    for (std::size_t m = 0; m < document.data().meshes_count; ++m) {
+        for (std::size_t p = 0; p < document.data().meshes[m].primitives_count; ++p) {
+            const cgltf_primitive& primitive = document.data().meshes[m].primitives[p];
+            const auto points = positions(primitive);
+            for (const auto& t : triangles(primitive)) {
+                for (std::size_t k = 0; k < 3; ++k) {
+                    auto a = points[t[k]];
+                    auto b = points[t[(k + 1) % 3]];
+                    if (b < a) {
+                        std::swap(a, b);
+                    }
+                    ++edges[{a, b}];
+                }
+            }
+        }
+    }
+    std::set<std::array<float, 3>> border;
+    for (const auto& [edge, count] : edges) {
+        if (count == 1) {
+            border.insert(edge.first);
+            border.insert(edge.second);
+        }
+    }
+    return border;
+}
+
+std::set<std::array<float, 3>> allPositions(const Document& document) {
+    std::set<std::array<float, 3>> result;
+    for (std::size_t m = 0; m < document.data().meshes_count; ++m) {
+        for (std::size_t p = 0; p < document.data().meshes[m].primitives_count; ++p) {
+            for (const auto& position : positions(document.data().meshes[m].primitives[p])) {
+                result.insert(position);
+            }
+        }
+    }
+    return result;
+}
+
+} // namespace
+
+// --lock-border keeps every vertex of the scene's open border: the outer
+// edge of scan-tiles stands for the edge a neighbouring tile, simplified on
+// its own, shares with it. Without it, the border is simplified too.
+TEST_CASE(lock_border_keeps_open_borders) {
+    const Document input = Document::read(test::fixture("scan-tiles").model);
+    const std::set<std::array<float, 3>> border = openBorder(input);
+    CHECK(border.size() > 16);
+    for (const bool lock : {true, false}) {
+        const Run result = run("scan-tiles", 0.01, lock);
+        CHECK(result.report.output.faces < result.report.input.faces / 2);
+        const std::set<std::array<float, 3>> kept = allPositions(Document::read(result.model));
+        std::size_t lost = 0;
+        for (const auto& position : border) {
+            lost += kept.count(position) == 0 ? 1U : 0U;
+        }
+        if (lock) {
+            CHECK_EQ(lost, std::size_t{0});
+        } else {
+            CHECK(lost > 0);
+        }
+    }
+}
+
 // Simplification only removes vertices: each output vertex is an input
 // vertex, with every attribute it had.
 TEST_CASE(output_vertices_are_input_vertices) {
@@ -338,4 +412,161 @@ TEST_CASE(parts_smaller_than_the_error_are_removed) {
     // A primitive that is only a small part goes whole.
     const Run floater = run("floater", 0.01);
     CHECK_EQ(floater.report.removed, std::uint64_t{1});
+}
+
+namespace {
+
+std::array<float, 3> faceNormal(const std::vector<std::array<float, 3>>& points, const std::array<std::uint32_t, 3>& t) {
+    const auto& a = points[t[0]];
+    const auto& b = points[t[1]];
+    const auto& c = points[t[2]];
+    const std::array<float, 3> u{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const std::array<float, 3> v{c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    return {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+}
+
+// The output of --positions-only: one mesh, one primitive.
+const cgltf_primitive& onlyPrimitive(const Document& document) {
+    CHECK_EQ(document.data().meshes_count, std::size_t{1});
+    CHECK_EQ(document.data().meshes[0].primitives_count, std::size_t{1});
+    return document.data().meshes[0].primitives[0];
+}
+
+} // namespace
+
+// Every primitive becomes one surface with POSITION and a smooth NORMAL, and
+// nothing else: no material, textures or images. Simplified without seams or
+// locks, it goes further than with them.
+TEST_CASE(positions_only_merges_one_surface) {
+    const Run kept_uvs = run("scan-tiles", 0.01);
+    const Run result = run("scan-tiles", 0.01, false, true);
+    const Document output = Document::read(result.model);
+    const cgltf_data& data = output.data();
+    const cgltf_primitive& primitive = onlyPrimitive(output);
+    CHECK_EQ(primitive.attributes_count, std::size_t{2});
+    CHECK(gltf::findAttribute(primitive, cgltf_attribute_type_normal, 0) != nullptr);
+    CHECK(primitive.material == nullptr);
+    CHECK_EQ(data.materials_count + data.textures_count + data.images_count, std::size_t{0});
+    CHECK_EQ(result.report.simplified, std::uint64_t{4});
+    CHECK(result.report.output.faces < kept_uvs.report.output.faces);
+    CHECK(result.report.achieved_error <= 0.01);
+    // Normals are unit length, and on the side the triangles face.
+    const auto points = positions(primitive);
+    std::vector<std::array<float, 3>> normals(points.size());
+    const cgltf_accessor* normal = gltf::findAttribute(primitive, cgltf_attribute_type_normal, 0);
+    for (std::size_t v = 0; v < normals.size(); ++v) {
+        cgltf_accessor_read_float(normal, v, normals[v].data(), 3);
+        const double length = std::sqrt(dot(toPoint(normals[v]), toPoint(normals[v])));
+        CHECK(std::abs(length - 1) < 1e-5);
+    }
+    // A coarse surface can have a face that leans against its smooth
+    // normals: almost all agree.
+    std::size_t agree = 0;
+    const auto faces = triangles(primitive);
+    for (const auto& t : faces) {
+        const Point face = toPoint(faceNormal(points, t));
+        Point mean{};
+        for (const std::uint32_t v : t) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                mean[k] += normals[v][k];
+            }
+        }
+        agree += dot(face, mean) > 0 ? 1U : 0U;
+    }
+    CHECK(agree * 100 >= faces.size() * 98);
+    // The open border moved, within a few times the error.
+    CHECK(result.report.border_vertices > 16);
+    CHECK(result.report.border_max > 0);
+    CHECK(result.report.border_p99 <= result.report.border_max);
+    CHECK(result.report.border_max < 5 * 0.01);
+    CHECK_EQ(result.report.scene_size > 0, true);
+}
+
+// With --lock-border, the merged surface keeps every open-border position,
+// in world space: scan-tiles' node scales and translates it.
+TEST_CASE(positions_only_locks_open_borders) {
+    const Document input = Document::read(test::fixture("scan-tiles").model);
+    const std::set<std::array<float, 3>> border = openBorder(input);
+    const Run result = run("scan-tiles", 0.01, true, true);
+    const std::set<std::array<float, 3>> kept = allPositions(Document::read(result.model));
+    const cgltf_node& node = input.data().nodes[0];
+    CHECK(node.has_rotation == 0 && node.has_matrix == 0);
+    for (const auto& position : border) {
+        std::array<float, 3> world{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            world[k] = static_cast<float>(static_cast<double>(position[k]) * node.scale[k] + node.translation[k]);
+        }
+        CHECK(kept.count(world) == 1);
+    }
+    CHECK_EQ(result.report.border_max, 0.0);
+    CHECK_EQ(result.report.border_vertices, std::uint64_t{border.size()});
+}
+
+// Meshes go into world space through every node and instance that draws
+// them: the merged surface has the scene's bounds.
+TEST_CASE(positions_only_is_in_world_space) {
+    for (const char* fixture : {"rigid-hierarchy", "instancing", "shared"}) {
+        const Run result = run(fixture, 0.001, false, true);
+        const Document output = Document::read(result.model);
+        const auto points = positions(onlyPrimitive(output));
+        const nlohmann::json& bounds = test::fixture(fixture).expected["bounds"];
+        for (std::size_t k = 0; k < 3; ++k) {
+            float low = points[0][k];
+            float high = points[0][k];
+            for (const auto& p : points) {
+                low = std::min(low, p[k]);
+                high = std::max(high, p[k]);
+            }
+            CHECK(std::abs(low - bounds["min"][k].get<double>()) < 1e-5);
+            CHECK(std::abs(high - bounds["max"][k].get<double>()) < 1e-5);
+        }
+        if (test::failureCount() > 0) {
+            std::fprintf(stderr, "  in fixture %s\n", fixture);
+            return;
+        }
+    }
+}
+
+// A mirroring node reverses its triangles' winding, as a viewer does: the
+// mirrored square of `shared` (turned to the x = 0 plane) faces the way its
+// translated copy's (at x >= 10) transformed normal says.
+TEST_CASE(positions_only_keeps_mirrored_faces_outward) {
+    const Document input = Document::read(test::fixture("shared").model);
+    const cgltf_primitive& square = input.data().meshes[0].primitives[0];
+    const auto local = positions(square);
+    // The square lies in the z = 0 plane; its front faces +z or -z.
+    const float side = faceNormal(local, triangles(square)[0])[2] > 0 ? 1.0F : -1.0F;
+    const Run result = run("shared", 0.001, false, true);
+    const Document output = Document::read(result.model);
+    const cgltf_primitive& primitive = onlyPrimitive(output);
+    const auto points = positions(primitive);
+    std::size_t mirrored = 0;
+    std::size_t translated = 0;
+    for (const auto& t : triangles(primitive)) {
+        const std::array<float, 3> n = faceNormal(points, t);
+        if (std::abs(points[t[0]][0]) < 1e-6F && std::abs(points[t[1]][0]) < 1e-6F &&
+            std::abs(points[t[2]][0]) < 1e-6F) {
+            ++mirrored;
+            CHECK(n[0] * side > 0);
+        } else if (points[t[0]][0] >= 10) {
+            ++translated;
+            CHECK(n[2] * side > 0);
+        }
+    }
+    CHECK_EQ(mirrored, std::size_t{2});
+    CHECK_EQ(translated, std::size_t{2});
+}
+
+// Skinned and morphed primitives have no single surface: they stay as they
+// are, with a warning.
+TEST_CASE(positions_only_keeps_skinned_and_morphed) {
+    for (const char* fixture : {"skinned", "morph"}) {
+        const Run result = run(fixture, 0.001, false, true);
+        CHECK_EQ(result.report.skipped, std::uint64_t{1});
+        CHECK_EQ(result.report.simplified, std::uint64_t{0});
+        CHECK_EQ(result.diagnostics.toJson()[0]["code"].get<std::string>(), std::string("skinned-or-morphed-kept"));
+        const Document output = Document::read(result.model);
+        CHECK_EQ(output.data().meshes_count, std::size_t{1});
+        CHECK_EQ(output.data().meshes[0].primitives_count, std::size_t{1});
+    }
 }

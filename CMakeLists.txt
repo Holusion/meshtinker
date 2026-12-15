@@ -175,6 +175,7 @@ file(GLOB meshtinker_core_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/chain/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/image/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/texture/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mesh/*.cpp"
 )
 add_library(meshtinker-core STATIC ${meshtinker_core_sources})
 meshtinker_configure(meshtinker-core)
@@ -338,6 +339,7 @@ if(BUILD_TESTING)
     meshtinker_add_test(analysis-fixtures analysis/fixtures_test.cpp)
     meshtinker_add_test(placeholder placeholder/placeholder_test.cpp meshtinker-placeholder-lib)
     target_include_directories(test-placeholder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    meshtinker_add_test(mesh-normals mesh/normals_test.cpp)
     meshtinker_add_test(simplify simplify/simplify_test.cpp meshtinker-simplify-lib)
     target_include_directories(test-simplify PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     meshtinker_add_test(dedup dedup/dedup_test.cpp meshtinker-dedup-lib)

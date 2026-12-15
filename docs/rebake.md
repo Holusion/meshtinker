@@ -30,12 +30,12 @@ On a photogrammetry terrain scan (475 million faces in 92 UDIM tiles), keep-UV s
 
 ## Making the low-poly model
 
-`rebake` doesn't simplify: it bakes onto whatever low-poly model it gets, so a model made by hand or by another tool works too. The usual way is `simplify --positions-only`, planned with it:
+`rebake` doesn't simplify: it bakes onto whatever low-poly model it gets, so a model made by hand or by another tool works too. The usual way is [`simplify --positions-only`](simplify.md#positions-only):
 
 - **Positions only:** every triangle primitive of the scene is merged in world space and welded by position. It's simplified with no attributes, so there are no seams, and no locks between primitives, since they are one now. Open borders keep meshoptimizer's default handling: collapses along a border stay on it, so a tile's edge keeps its shape within the error.
-- **Output:** one mesh with one primitive, `POSITION` and `NORMAL` (smooth, as [`normals`](normals.md) writes them), and no material, so the old materials, textures and images are pruned. The stage looks untextured until `rebake` runs.
+- **Output:** one mesh with one primitive, `POSITION` and `NORMAL` (smooth, without creases), and no material, so the old materials, textures and images are pruned. The stage looks untextured until `rebake` runs.
 - **Report:** besides `simplify`'s figures, the distance from the input's open-border vertices to the output's borders (largest and 99th percentile). A caller that hides cracks between tiles of different levels, with skirts for instance, sizes them from it: meshoptimizer's error is an estimate, and the measured distance is 1.5 to 2 times it ([simplify.md](simplify.md#how-far-the-error-is-from-the-distance)).
-- `--lock-border`, also planned, keeps open-border vertices in place (`meshopt_SimplifyLockBorder`), for tile sets whose levels must meet exactly.
+- `--lock-border` keeps open-border vertices in place (`meshopt_SimplifyLockBorder`), for tile sets whose levels must meet exactly.
 
 Skirts (strips hanging from a tile's edge to hide cracks between tiles at different levels) are left to the tiler that cuts the tiles. Only it knows which open edges are cuts between tiles and which are holes in the scan. Skirts also need an up axis, which only terrain has.
 

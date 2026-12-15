@@ -23,6 +23,14 @@ struct Options {
     // fraction of the scene's size (the longest side of its bounding box in
     // world space).
     double error = default_error;
+    // Keep every vertex on an open border (an edge only one triangle of the
+    // scene uses) where it is, so that separately simplified tiles of one
+    // set still meet exactly (meshopt_SimplifyLockBorder).
+    bool lock_border = false;
+    // Merge every triangle primitive into one, in world space, welded by
+    // position, and simplify it without attributes: one primitive with
+    // POSITION and smooth NORMAL, and no material (docs/simplify.md#positions-only).
+    bool positions_only = false;
     gltf::ReadOptions read;
 };
 
@@ -48,6 +56,14 @@ struct Report {
     // Primitives copied as they are: points, lines, unreadable data.
     std::uint64_t skipped = 0;
     std::vector<gltf::WrittenFile> files;
+    // With --positions-only: the scene's size (the longest side of its
+    // bounding box, in world units), and how far the open borders moved,
+    // relative to it.
+    bool positions_only = false;
+    double scene_size = 0;
+    std::uint64_t border_vertices = 0;
+    double border_max = 0;
+    double border_p99 = 0;
 };
 
 // Simplifies the triangles of `input` and writes the model as `<stem>.gltf`,
