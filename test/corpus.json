@@ -27,6 +27,7 @@
     { "id": "fixture/occupancy", "source": "fixture", "path": "occupancy/occupancy.gltf", "covers": ["occupancy", "png", "samplers", "texture-transform", "multi-uv", "shared-image", "unused-image", "all-slots"] },
     { "id": "fixture/textures", "source": "fixture", "path": "textures/textures.gltf", "covers": ["png", "jpeg", "alpha", "normal-map", "16-bit-png", "shared-image"] },
     { "id": "fixture/atlas", "source": "fixture", "path": "atlas/atlas.gltf", "covers": ["png", "normal-map", "shared-image", "charts"] },
+    { "id": "fixture/merge", "source": "fixture", "path": "merge/merge.gltf", "covers": ["png", "charts", "mergeable-materials", "samplers"] },
     { "id": "fixture/alt-sources", "source": "fixture", "path": "alt-sources/alt-sources.gltf", "covers": ["alt-source", "png", "webp", "ktx2"] },
     { "id": "fixture/avif", "source": "fixture", "path": "avif/avif.gltf", "covers": ["alt-source", "png", "webp", "ktx2", "avif", "alpha", "normal-map"] },
     { "id": "fixture/meshopt", "source": "fixture", "path": "meshopt/meshopt.gltf", "covers": ["meshopt", "meshopt-fallback"] },

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace meshtinker::uv {
 
@@ -115,17 +116,24 @@ void fill(image::Image& image, std::vector<std::uint8_t>& mask) {
 
 } // namespace
 
-Baked bake(const image::Image& source, std::uint32_t divisor, image::Size size, const std::vector<BakeTriangle>& triangles) {
+Canvas::Canvas(image::Size size) {
+    image::Image& out = baked_.image;
+    out.width = size.width;
+    out.height = size.height;
+    out.pixels.assign(out.texels() * 4, 0);
+    mask_.assign(out.texels(), 0);
+}
+
+void Canvas::copy(const image::Image& source, std::uint32_t divisor, const std::vector<BakeTriangle>& triangles) {
     // Bilinear filtering at a point of the triangle reads the four texels
     // around it, whose centers are up to √2 texels away.
     constexpr double reach = 1.5;
-    Baked baked;
-    image::Image& out = baked.image;
-    out.width = size.width;
-    out.height = size.height;
-    out.source_channels = source.source_channels;
-    out.pixels.assign(out.texels() * 4, 0);
-    std::vector<std::uint8_t> mask(out.texels(), 0);
+    image::Image& out = baked_.image;
+    // Gray and alpha (2) or RGBA (4) sources need an alpha channel.
+    const auto alpha = [](int channels) { return channels == 2 || channels == 4; };
+    if (channels_ == 0 || (alpha(source.source_channels) && !alpha(channels_))) {
+        channels_ = source.source_channels;
+    }
     const double d = divisor;
     const auto sw = static_cast<std::int64_t>(source.width);
     const auto sh = static_cast<std::int64_t>(source.height);
@@ -161,13 +169,23 @@ Baked bake(const image::Image& source, std::uint32_t divisor, image::Size size, 
                 const auto o = static_cast<std::size_t>(oy * ow + ox);
                 const auto s = static_cast<std::size_t>(sj * sw + si);
                 std::memcpy(&out.pixels[o * 4], &source.pixels[s * 4], 4);
-                baked.covered += mask[o] == 0 ? 1u : 0u;
-                mask[o] = 1;
+                baked_.covered += mask_[o] == 0 ? 1u : 0u;
+                mask_[o] = 1;
             }
         }
     }
-    fill(out, mask);
-    return baked;
+}
+
+Baked Canvas::finish() {
+    baked_.image.source_channels = channels_ == 0 ? 4 : channels_;
+    fill(baked_.image, mask_);
+    return std::move(baked_);
+}
+
+Baked bake(const image::Image& source, std::uint32_t divisor, image::Size size, const std::vector<BakeTriangle>& triangles) {
+    Canvas canvas(size);
+    canvas.copy(source, divisor, triangles);
+    return canvas.finish();
 }
 
 } // namespace meshtinker::uv

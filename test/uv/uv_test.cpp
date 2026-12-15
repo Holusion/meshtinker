@@ -16,6 +16,7 @@
 #include <cmath>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -181,11 +182,11 @@ const uv::Group* groupWith(const uv::Report& report, const std::string& material
 } // namespace
 
 TEST_CASE(repacked_textures_read_the_same) {
-    for (const char* fixture : {"scan-tiles", "scan-meshes", "atlas", "occupancy", "udim"}) {
+    for (const char* fixture : {"scan-tiles", "scan-meshes", "atlas", "occupancy", "udim", "merge"}) {
         const Run run = repack(fixture, fixture);
         std::uint64_t repacked = 0;
         for (const uv::Group& group : run.report.groups) {
-            repacked += group.status == uv::Status::repacked ? 1 : 0;
+            repacked += group.status == uv::Status::repacked || group.status == uv::Status::merged ? 1 : 0;
         }
         CHECK(repacked > 0);
         // Whole-texel moves: the same texels under the same weights.
@@ -259,4 +260,61 @@ TEST_CASE(max_size_scales_the_atlas_down) {
     const uv::Group& group = run.report.groups.front();
     CHECK(group.status == uv::Status::repacked);
     CHECK(group.images[0].output_width <= 16 && group.images[0].output_height <= 16);
+}
+
+// Materials alike but for their images share one: a page, where each chart
+// keeps the texels of its own image (docs/uv.md#merging).
+TEST_CASE(alike_materials_share_pages) {
+    const Run run = repack("merge", "merge-pages");
+    CHECK_EQ(run.report.pages.size(), std::size_t{1});
+    for (const char* material : {"TileA", "TileB", "TileC", "TileD", "TileE", "TileF"}) {
+        const uv::Group* group = groupWith(run.report, material);
+        CHECK(group != nullptr && group->status == uv::Status::merged && group->page == std::size_t{0});
+    }
+    // Alpha sampled, or another sampler: nothing to merge with.
+    for (const char* material : {"Glass", "Nearest"}) {
+        const uv::Group* group = groupWith(run.report, material);
+        CHECK(group != nullptr && group->status != uv::Status::merged && !group->page && group->not_merged.empty());
+    }
+    const uv::Page& page = run.report.pages.front();
+    CHECK_EQ(page.groups.size(), std::size_t{6});
+    CHECK_EQ(page.images.size(), std::size_t{1});
+    CHECK(page.images.front().width % 4 == 0 && page.images.front().height % 4 == 0);
+    CHECK(static_cast<double>(page.texels_after) <= 1.05 * static_cast<double>(page.texels_apart));
+    CHECK(page.texels_after < page.texels_before);
+
+    // Every tile's texture now reads the page's image.
+    const Json json = Json::parse(std::ifstream(run.model));
+    std::set<std::string> tile_images;
+    std::set<std::string> other_images;
+    for (const Json& material : json["materials"]) {
+        const std::size_t texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"];
+        const std::string uri = json["images"][json["textures"][texture]["source"].get<std::size_t>()]["uri"];
+        const std::string name = material["name"];
+        (name.rfind("Tile", 0) == 0 ? tile_images : other_images).insert(uri);
+    }
+    CHECK(tile_images == std::set<std::string>{page.images.front().output});
+    CHECK_EQ(other_images.size(), std::size_t{2});
+    CHECK_EQ(json["images"].size(), std::size_t{3});
+}
+
+// A group whose atlas alone is over the cap keeps its own images, and the
+// hidden --no-merge keeps every group apart, for measurements.
+TEST_CASE(what_keeps_groups_apart) {
+    uv::Options capped;
+    capped.max_size = 64;
+    const Run over = repack("merge", "merge-over-cap", capped);
+    for (const char* material : {"TileA", "TileB", "TileC", "TileD", "TileE", "TileF"}) {
+        const uv::Group* group = groupWith(over.report, material);
+        CHECK(group != nullptr && group->status != uv::Status::merged && group->not_merged == "over-cap");
+    }
+    CHECK(over.report.pages.empty());
+
+    uv::Options apart;
+    apart.merge = false;
+    const Run run = repack("merge", "merge-apart", apart);
+    CHECK(run.report.pages.empty());
+    for (const uv::Group& group : run.report.groups) {
+        CHECK(group.status != uv::Status::merged && group.not_merged.empty());
+    }
 }
