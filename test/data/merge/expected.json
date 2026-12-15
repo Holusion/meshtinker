@@ -1,0 +1,70 @@
+{
+  "description": "Eight materials alike but for their base color image, two charts each: six tiles (two on 256×256 images, with charts as many texels as the others' on 128×128) that uv merges into one page, a BLEND one and a nearest-sampled one that stay apart.",
+  "geometry": {
+    "primitives": 16,
+    "vertices": 64,
+    "faces": 32
+  },
+  "bounds": {
+    "min": [
+      0,
+      0,
+      0
+    ],
+    "max": [
+      7,
+      7.75,
+      0
+    ]
+  },
+  "images": [
+    {
+      "name": "tile-a",
+      "mimeType": "image/png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "tile-b",
+      "mimeType": "image/png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "tile-c",
+      "mimeType": "image/png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "tile-d",
+      "mimeType": "image/png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "tile-e",
+      "mimeType": "image/png",
+      "width": 256,
+      "height": 256
+    },
+    {
+      "name": "tile-f",
+      "mimeType": "image/png",
+      "width": 256,
+      "height": 256
+    },
+    {
+      "name": "glass",
+      "mimeType": "image/png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "nearest",
+      "mimeType": "image/png",
+      "width": 128,
+      "height": 128
+    }
+  ]
+}

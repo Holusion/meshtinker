@@ -15,6 +15,7 @@ int run(int argc, char** argv) {
     cli::Command command("uv", "Pack the UV charts of a glTF or GLB model tighter, and bake its textures",
                          "Moves the UV charts of each material closer together, by whole texels, and copies their "
                          "texels into smaller images, written as PNG. Charts are not rotated, scaled or re-cut. "
+                         "Materials whose textures are alike share images, up to the --max-size or 4096 side. "
                          "Materials whose images wouldn't shrink by 10 % are left as they are.",
                          cli::Kind::transform);
     Options options;
@@ -34,12 +35,15 @@ int run(int argc, char** argv) {
     command.addHiddenOption("--padding", options.padding);
     command.addFlag("--brute-force", options.brute_force, "xatlas's brute-force placement", true);
     command.addHiddenOption("--min-gain", options.min_gain);
+    bool no_merge = false;
+    command.addFlag("--no-merge", no_merge, "Keep each material group's images apart", true);
     command.addJsonOption();
     command.addTrustedOption();
     command.addWorkspaceOptions();
     return command.run(argc, argv, [&] {
         const std::filesystem::path directory = command.outputDirectory();
         options.read.trusted = command.trusted();
+        options.merge = !no_merge;
         common::Workspace workspace = command.workspace();
         const Report report = uv(command.input(), directory, command.outputStem(), options, workspace,
                                  command.outputs(), command.diagnostics());

@@ -196,6 +196,12 @@ private:
         if (image == nullptr || !entry.contains("output")) {
             return;
         }
+        // uv merges the images of several groups into one page: the first
+        // source to name it stands for it, and the others are gone.
+        if (const Image* page = imageNamed(stringOf(entry, "output")); page != nullptr && page != image) {
+            model_.images.erase(model_.images.begin() + (image - model_.images.data()));
+            return;
+        }
         image->file = stringOf(entry, "output");
         image->width = sideOf(entry, "outputWidth");
         image->height = sideOf(entry, "outputHeight");

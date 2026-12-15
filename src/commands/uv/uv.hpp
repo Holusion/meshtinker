@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,9 @@ struct Options {
     // A group is repacked only if its images lose at least this fraction of
     // their texels (docs/uv.md#atlas-size).
     double min_gain = 0.1;
+    // Whether groups whose textures are alike share images (docs/uv.md#merging).
+    // Off only for measurements.
+    bool merge = true;
     gltf::ReadOptions read;
 };
 
@@ -35,6 +39,8 @@ enum class Status : std::uint8_t {
     no_gain,
     // Left as it is, with a warning.
     skipped,
+    // Packed with other groups into shared images: a page.
+    merged,
 };
 
 const char* statusName(Status status);
@@ -65,10 +71,38 @@ struct Group {
     double occupancy_before = 0;
     double occupancy_after = 0;
     double seconds = 0;
+    // For a merged group, its page among the report's pages.
+    std::optional<std::size_t> page;
+    // For a group that had groups to merge with and wasn't merged, why:
+    // "over-cap" or "more-texels" (docs/uv.md#merging).
+    std::string not_merged;
+};
+
+struct PageImage {
+    std::string output;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
+// Images shared by several groups of materials.
+struct Page {
+    // Indices among the report's groups.
+    std::vector<std::size_t> groups;
+    std::uint64_t charts = 0;
+    std::vector<PageImage> images;
+    // The groups' images, the images they would have had apart (repacked or
+    // as they were), and the page's.
+    std::uint64_t texels_before = 0;
+    std::uint64_t texels_apart = 0;
+    std::uint64_t texels_after = 0;
+    double occupancy_before = 0;
+    double occupancy_after = 0;
+    double seconds = 0;
 };
 
 struct Report {
     std::vector<Group> groups;
+    std::vector<Page> pages;
     double seconds = 0;
     std::vector<gltf::WrittenFile> files;
 };

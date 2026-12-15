@@ -702,6 +702,47 @@ fixtures.atlas = async (dir) => {
   });
 };
 
+// Materials alike but for their base color image, for uv's merging: four tiles on 128×128 images and two on
+// 256×256 images, whose two charts cover half the fraction so that every tile's charts are as many texels, share
+// one page their blocks tile exactly. A BLEND material and one with a nearest sampler stay apart.
+fixtures.merge = async (dir) => {
+  const b = new Builder();
+  const NEAREST = 9728;
+  const nearest = b.add('samplers', { magFilter: NEAREST, minFilter: NEAREST });
+  const charts = [[0.05, 0.1, 0.3, 0.4], [0.55, 0.6, 0.9, 0.85]];
+  const half = charts.map((uv) => uv.map((v) => v / 2));
+  const cases = [
+    { name: 'TileA', image: ['tile-a.png', 128, 1], charts },
+    { name: 'TileB', image: ['tile-b.png', 128, 2], charts },
+    { name: 'TileC', image: ['tile-c.png', 128, 3], charts },
+    { name: 'TileD', image: ['tile-d.png', 128, 4], charts },
+    { name: 'TileE', image: ['tile-e.png', 256, 5], charts: half },
+    { name: 'TileF', image: ['tile-f.png', 256, 6], charts: half },
+    { name: 'Glass', image: ['glass.png', 128, 7], charts, material: { alphaMode: 'BLEND' } },
+    { name: 'Nearest', image: ['nearest.png', 128, 8], charts, sampler: nearest },
+  ];
+  // One row of two quads per material, rows stacked: a square layout keeps every quad wide enough for
+  // placeholder's voxels.
+  const nodes = [];
+  for (const [row, c] of cases.entries()) {
+    const [file, side, hue] = c.image;
+    const image = b.image(file, await png(side, side, hue), 'image/png');
+    const material = b.add('materials', { name: c.name, ...c.material,
+      pbrMetallicRoughness: { baseColorTexture: { index: b.texture(image, c.sampler) } } });
+    const primitives = c.charts.map((uv, i) =>
+      ({ ...quad(b, { x0: 4 * i, x1: 4 * i + 3, y0: row, y1: row + 0.75, uv }), material }));
+    nodes.push(b.meshNode(primitives, {}, c.name).node);
+  }
+  b.json.scene = b.scene(nodes);
+  b.write(path.join(dir, 'merge.gltf'));
+  writeExpected(dir, {
+    description: 'Eight materials alike but for their base color image, two charts each: six tiles (two on 256×256 images, with charts as many texels as the others\' on 128×128) that uv merges into one page, a BLEND one and a nearest-sampled one that stay apart.',
+    geometry: { primitives: 16, vertices: 64, faces: 32 },
+    bounds: { min: [0, 0, 0], max: [7, 7.75, 0] },
+    images: cases.map((c) => ({ name: c.image[0].replace('.png', ''), mimeType: 'image/png', width: c.image[1], height: c.image[1] })),
+  });
+};
+
 fixtures.avif = async (dir) => {
   // Noisy 48×48 images, which PNG stores poorly and AVIF well, so that `avif`
   // encodes them; and a 4×4 one, which stays a smaller PNG.
