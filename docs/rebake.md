@@ -138,6 +138,15 @@ On the terrain scan's tiles, the low-poly model from `simplify --positions-only 
 
 On 4 cores, while another job kept them half busy. On the large tile, reading the source and building its index takes 16 s, the 7 million samples' rays 27 s, and decoding and sampling the 31 images the rest, about 1.3 s each, two at a time. The heap holds two decoded 8k images and their mips (340 MB each), one of them while it is being decoded, which takes up to twice the image, and the working arrays (256 MiB). Decoding one image at a time, and building the index and the mips on one thread, takes 186 s and 770 MiB on the large tile under the same load: the second image costs about 400 MiB for a third of the time. xatlas's many small charts on a fragmented low-poly surface waste half the atlas: top-down charts for terrain are planned ([Later](#later)).
 
+On the whole terrain scan, 64 tiles of 1 to 49 million source faces, baked with `simplify --positions-only` at 0.08 m and `--size 512` (Thumb), and at 0.03 m and `--size 1024` (Low), with `--padding 4`:
+
+| Level | Faces, all tiles | Largest tile | Missed samples, worst tile | Median occupancy | Padding reduced |
+| --- | --- | --- | --- | --- | --- |
+| Thumb | 213,000 | 9,000 | 1.28 % | 0.52 | 3 tiles, to 2 (occupancy 0.30 to 0.39) |
+| Low | 1,010,000 | 40,000 | 0.25 % | 0.55 | none |
+
+No tile failed. Renders of the assembled site show no crack between chunks at either level.
+
 ## Validation
 
 There is no reference output to compare against, so ctest checks properties (`test/rebake/rebake_test.cpp`, [validation.md](validation.md)):
