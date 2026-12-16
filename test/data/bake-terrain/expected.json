@@ -1,0 +1,47 @@
+{
+  "description": "A bumpy terrain of 2 by 2 units in four tiles, one primitive, material and 64² image each: red grows along x, green along z, blue says the tile (60, 120, 180, 240), so a bake can be checked anywhere.",
+  "geometry": {
+    "primitives": 4,
+    "vertices": 1156,
+    "faces": 2048
+  },
+  "bounds": {
+    "min": [
+      0,
+      -0.05,
+      0
+    ],
+    "max": [
+      2,
+      0.05,
+      2
+    ],
+    "tolerance": 0.01
+  },
+  "images": [
+    {
+      "name": "tile-0",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "tile-1",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "tile-2",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "tile-3",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "description": "The low-poly side of bake-wall: two untextured quads 0.02 out from its faces, reaching 0.1 past its edges, where only the fallback or nothing finds the wall.",
+  "geometry": {
+    "primitives": 2,
+    "vertices": 8,
+    "faces": 4
+  },
+  "bounds": {
+    "min": [
+      -0.1,
+      -0.1,
+      -0.04
+    ],
+    "max": [
+      1.1,
+      1.1,
+      0.02
+    ],
+    "tolerance": 0.000001
+  }
+}

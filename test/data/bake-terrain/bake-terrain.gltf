@@ -1,0 +1,371 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "meshtinker test fixtures"
+  },
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9729,
+      "wrapS": 33071,
+      "wrapT": 33071
+    }
+  ],
+  "images": [
+    {
+      "name": "tile-0",
+      "uri": "tile-0.png"
+    },
+    {
+      "name": "tile-1",
+      "uri": "tile-1.png"
+    },
+    {
+      "name": "tile-2",
+      "uri": "tile-2.png"
+    },
+    {
+      "name": "tile-3",
+      "uri": "tile-3.png"
+    }
+  ],
+  "textures": [
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 1,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    },
+    {
+      "source": 3,
+      "sampler": 0
+    }
+  ],
+  "materials": [
+    {
+      "name": "Tile0",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.8
+      }
+    },
+    {
+      "name": "Tile1",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 1
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.8
+      }
+    },
+    {
+      "name": "Tile2",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 2
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.8
+      }
+    },
+    {
+      "name": "Tile3",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 3
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.8
+      }
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 3468,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 3468,
+      "byteLength": 2312,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 5780,
+      "byteLength": 3072,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 8852,
+      "byteLength": 3468,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 12320,
+      "byteLength": 2312,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 14632,
+      "byteLength": 3072,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 17704,
+      "byteLength": 3468,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 21172,
+      "byteLength": 2312,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 23484,
+      "byteLength": 3072,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 26556,
+      "byteLength": 3468,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 30024,
+      "byteLength": 2312,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 32336,
+      "byteLength": 3072,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC3",
+      "min": [
+        0,
+        -0.020755218341946602,
+        0
+      ],
+      "max": [
+        1,
+        0.04987474903464317,
+        1
+      ],
+      "bufferView": 0
+    },
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC2",
+      "min": [
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1
+      ],
+      "bufferView": 1
+    },
+    {
+      "componentType": 5123,
+      "count": 1536,
+      "type": "SCALAR",
+      "bufferView": 2
+    },
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC3",
+      "min": [
+        1,
+        -0.049984514713287354,
+        0
+      ],
+      "max": [
+        2,
+        0.020800897851586342,
+        1
+      ],
+      "bufferView": 3
+    },
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC2",
+      "min": [
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1
+      ],
+      "bufferView": 4
+    },
+    {
+      "componentType": 5123,
+      "count": 1536,
+      "type": "SCALAR",
+      "bufferView": 5
+    },
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC3",
+      "min": [
+        0,
+        -0.04986788332462311,
+        1
+      ],
+      "max": [
+        1,
+        0,
+        2
+      ],
+      "bufferView": 6
+    },
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC2",
+      "min": [
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1
+      ],
+      "bufferView": 7
+    },
+    {
+      "componentType": 5123,
+      "count": 1536,
+      "type": "SCALAR",
+      "bufferView": 8
+    },
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC3",
+      "min": [
+        1,
+        -0.007055029273033142,
+        1
+      ],
+      "max": [
+        2,
+        0.049977634102106094,
+        2
+      ],
+      "bufferView": 9
+    },
+    {
+      "componentType": 5126,
+      "count": 289,
+      "type": "VEC2",
+      "min": [
+        0,
+        0
+      ],
+      "max": [
+        1,
+        1
+      ],
+      "bufferView": 10
+    },
+    {
+      "componentType": 5123,
+      "count": 1536,
+      "type": "SCALAR",
+      "bufferView": 11
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Terrain",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "TEXCOORD_0": 1
+          },
+          "indices": 2,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "POSITION": 3,
+            "TEXCOORD_0": 4
+          },
+          "indices": 5,
+          "material": 1
+        },
+        {
+          "attributes": {
+            "POSITION": 6,
+            "TEXCOORD_0": 7
+          },
+          "indices": 8,
+          "material": 2
+        },
+        {
+          "attributes": {
+            "POSITION": 9,
+            "TEXCOORD_0": 10
+          },
+          "indices": 11,
+          "material": 3
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Terrain",
+      "mesh": 0
+    }
+  ],
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "scene": 0,
+  "buffers": [
+    {
+      "byteLength": 35408,
+      "uri": "bake-terrain.bin"
+    }
+  ]
+}

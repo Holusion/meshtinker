@@ -57,6 +57,10 @@
     { "id": "fixture/noise", "source": "fixture", "path": "noise/noise.gltf", "covers": ["floaters"] },
     { "id": "fixture/skinned", "source": "fixture", "path": "skinned/skinned.gltf", "covers": ["skins", "node-transforms"] },
     { "id": "fixture/rigid-hierarchy", "source": "fixture", "path": "rigid-hierarchy/rigid-hierarchy.gltf", "covers": ["node-transforms", "animation"] },
+    { "id": "fixture/bake-terrain", "source": "fixture", "path": "bake-terrain/bake-terrain.gltf", "covers": ["png", "tiled-primitives", "bake-source"] },
+    { "id": "fixture/bake-wall", "source": "fixture", "path": "bake-wall/bake-wall.gltf", "covers": ["png", "bake-source"] },
+    { "id": "fixture/scan-seams", "source": "fixture", "path": "scan-seams/scan-seams.gltf", "covers": ["seams", "tiled-primitives"] },
+    { "id": "fixture/bake-wall-low", "source": "fixture", "path": "bake-wall-low/bake-wall-low.gltf", "covers": ["bake-target"] },
 
     { "id": "khronos/BoxTextured", "source": "khronos", "path": "BoxTextured/glTF/BoxTextured.gltf", "covers": ["gltf", "png"] },
     { "id": "khronos/BoxTextured-glb", "source": "khronos", "path": "BoxTextured/glTF-Binary/BoxTextured.glb", "covers": ["glb", "glb-images", "png"] },

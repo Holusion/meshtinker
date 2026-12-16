@@ -175,6 +175,7 @@ file(GLOB meshtinker_core_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/chain/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/image/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/texture/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mesh/*.cpp"
 )
 add_library(meshtinker-core STATIC ${meshtinker_core_sources})
 meshtinker_configure(meshtinker-core)
@@ -226,6 +227,8 @@ meshtinker_add_command(compress)
 meshtinker_add_command(export)
 meshtinker_add_command(ktx)
 target_link_libraries(meshtinker-ktx-lib PUBLIC basisu)
+meshtinker_add_command(rebake)
+target_link_libraries(meshtinker-rebake-lib PUBLIC xatlas)
 meshtinker_add_command(uv)
 target_link_libraries(meshtinker-uv-lib PUBLIC xatlas)
 if(MESHTINKER_AVIF)
@@ -338,7 +341,10 @@ if(BUILD_TESTING)
     meshtinker_add_test(analysis-fixtures analysis/fixtures_test.cpp)
     meshtinker_add_test(placeholder placeholder/placeholder_test.cpp meshtinker-placeholder-lib)
     target_include_directories(test-placeholder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    meshtinker_add_test(mesh-normals mesh/normals_test.cpp)
     meshtinker_add_test(simplify simplify/simplify_test.cpp meshtinker-simplify-lib)
+    meshtinker_add_test(rebake rebake/rebake_test.cpp meshtinker-rebake-lib meshtinker-simplify-lib)
+    target_include_directories(test-rebake PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_include_directories(test-simplify PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     meshtinker_add_test(dedup dedup/dedup_test.cpp meshtinker-dedup-lib)
     target_include_directories(test-dedup PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

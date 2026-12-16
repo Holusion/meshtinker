@@ -31,7 +31,7 @@ Resizing is an option of the commands that already decode images (`ktx --max-siz
 Images break the "map, don't load" rule: the decoders and encoders need whole images in memory, and an 8k RGBA image is 256 MiB decoded, a 16k one 1 GiB. Memory stays low where it is easy, without working around the libraries to get it there:
 
 - Source files are mapped, never copied. Outputs are written as they are produced.
-- **One image at a time**, as long as that keeps the cores busy: work inside an image (basisu's job pool, baking rows) is split across threads. Small images, which can't keep every core busy on their own, are processed several at a time: `ktx` and `avif` encode images under a megatexel (1024²) in batches of one per thread, each on one thread, and write a batch's files once it is done.
+- **One image at a time**, as long as that keeps the cores busy: work inside an image (basisu's job pool, baking rows) is split across threads. Small images, which can't keep every core busy on their own, are processed several at a time: `ktx` and `avif` encode images under a megatexel (1024²) in batches of one per thread, each on one thread, and write a batch's files once it is done. `rebake` decodes two at a time, each on its own thread, because decoding one runs on one thread and reading its samples takes little time ([rebake.md](rebake.md#3-sampling-the-sources-images-two-at-a-time)).
 - Decoded pixels are on the heap. Peak memory is about the largest image times a factor that depends on the command (measured in [ktx.md](ktx.md), [avif.md](avif.md#results) and [uv.md](uv.md)).
 - The thread count is the number of CPUs the process may use: its affinity mask (`sched_getaffinity`), capped by the cgroup's `cpu.max` quota when one is set.
 

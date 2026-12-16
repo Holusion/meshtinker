@@ -85,16 +85,18 @@ defaults:
     values: {parent: Commands, nav_order: 8}
   - scope: {path: docs/simplify.md}
     values: {parent: Commands, nav_order: 9}
-  - scope: {path: docs/uv.md}
+  - scope: {path: docs/rebake.md}
     values: {parent: Commands, nav_order: 10}
-  - scope: {path: docs/ktx.md}
+  - scope: {path: docs/uv.md}
     values: {parent: Commands, nav_order: 11}
-  - scope: {path: docs/avif.md}
+  - scope: {path: docs/ktx.md}
     values: {parent: Commands, nav_order: 12}
-  - scope: {path: docs/compress.md}
+  - scope: {path: docs/avif.md}
     values: {parent: Commands, nav_order: 13}
-  - scope: {path: docs/export.md}
+  - scope: {path: docs/compress.md}
     values: {parent: Commands, nav_order: 14}
+  - scope: {path: docs/export.md}
+    values: {parent: Commands, nav_order: 15}
 
   - scope: {path: docs/development.md}
     values: {nav_order: 4, has_children: true}

@@ -34,6 +34,11 @@ int run(int argc, char** argv) {
             const bool valid = end != value.c_str() && *end == '\0' && error > 0 && error <= 1;
             return valid ? std::string() : std::string("E must be a number above 0 and at most 1");
         });
+    command.addFlag("--lock-border", options.lock_border,
+                    "Keep open-border vertices in place, so that tiles simplified apart still meet");
+    command.addFlag("--positions-only", options.positions_only,
+                    "Merge every primitive in world space and simplify its surface alone, without UVs or materials, "
+                    "for rebake");
     command.addJsonOption();
     command.addTrustedOption();
     command.addWorkspaceOptions();
