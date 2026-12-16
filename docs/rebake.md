@@ -84,6 +84,7 @@ Both passes run on every core: over the covered texels, then over the samples of
 - **Source UVs outside [0, 1]** on a `REPEAT` sampler are sampled wrapped, which is what a viewer shows. `KHR_texture_transform` on a source's base color isn't applied (`rebake-texture-transform-ignored`).
 - **A low-poly mesh drawn by several nodes** is baked as its first node draws it (`rebake-instances-share-uvs`): its placements would share one set of new UVs.
 - **Holes:** a texel whose samples all missed, past the source's edge or over a hole, is filled by push-pull from its neighbours, and counted in `texels.filledByPushPull`.
+- **Hollows the low-poly surface covers** bake the colour the scan gave them, often near black where the scanner saw little: the ray from the flattened surface hits the hollow's floor, which faces the same way. On the terrain scan, a dark patch at the foot of a column base at both levels came from such texels in the source (luminance under 70 for every source vertex within 8 mm). Telling a hollow from a dark surface would need occlusion: not attempted.
 
 ## In a chain
 
