@@ -1,8 +1,12 @@
+#include "commands/rebake/bvh.hpp"
 #include "commands/rebake/rebake.hpp"
+#include "commands/rebake/soup.hpp"
 #include "commands/simplify/simplify.hpp"
 
 #include "meshtinker/gltf/document.hpp"
 #include "meshtinker/gltf/geometry.hpp"
+#include "meshtinker/gltf/layout.hpp"
+#include "meshtinker/gltf/meshopt_memory.hpp"
 #include "meshtinker/image/image.hpp"
 #include "support/check.hpp"
 #include "support/fixtures.hpp"
@@ -223,4 +227,56 @@ TEST_CASE(padding_gives_way_to_size) {
     const fs::path roomy = test::workDirectory("rebake/padding-roomy");
     const Baked kept = bake(test::fixture("bake-wall-low").model, "bake-wall", roomy, 64, 4);
     CHECK_EQ(kept.report.padding, std::uint32_t{4});
+}
+
+// The index made in chunks, on several threads, finds the same surface as the
+// index made in one: the chunks change the clusters, never the answers.
+TEST_CASE(chunked_index_answers_as_one) {
+    const fs::path directory = test::workDirectory("rebake/chunks");
+    common::Workspace workspace(directory, false);
+    common::Diagnostics diagnostics;
+    gltf::Document source = gltf::readNormalized(test::fixture("bake-terrain").model, {}, diagnostics);
+    const gltf::MeshoptMemory memory(workspace);
+    const rebake::Soup soup = rebake::readSoup(source, workspace, diagnostics, "left-out", false);
+    const std::size_t triangles = soup.indices.size() / 3;
+    const rebake::Bvh whole(soup, workspace, triangles);
+    const rebake::Bvh chunked(soup, workspace, 200);
+    CHECK(chunked.clusters() > 0);
+
+    std::array<float, 3> low{1e30F, 1e30F, 1e30F};
+    std::array<float, 3> high{-1e30F, -1e30F, -1e30F};
+    for (std::size_t i = 0; i < soup.positions.size(); i += 3) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            low[k] = std::min(low[k], soup.positions[i + k]);
+            high[k] = std::max(high[k], soup.positions[i + k]);
+        }
+    }
+    const float reach = 2 * std::max({high[0] - low[0], high[1] - low[1], high[2] - low[2]});
+    std::size_t queries = 0;
+    for (int i = 0; i <= 20; ++i) {
+        for (int j = 0; j <= 20; ++j) {
+            const float x = low[0] + (high[0] - low[0]) * static_cast<float>(i) / 20;
+            const float z = low[2] + (high[2] - low[2]) * static_cast<float>(j) / 20;
+            for (const float y : {low[1] - 0.1F * reach, 0.5F * (low[1] + high[1]), high[1] + 0.1F * reach}) {
+                rebake::SurfacePoint a;
+                rebake::SurfacePoint b;
+                const bool found_a = whole.closest({x, y, z}, reach, {0, 0, 0}, a);
+                const bool found_b = chunked.closest({x, y, z}, reach, {0, 0, 0}, b);
+                CHECK_EQ(found_a, found_b);
+                CHECK(std::fabs(a.distance - b.distance) <= 1e-6F * reach);
+                ++queries;
+            }
+            const rebake::Vec3 down{0, -1, 0};
+            const rebake::Vec3 up{0, 1, 0};
+            rebake::SurfacePoint a;
+            rebake::SurfacePoint b;
+            const rebake::Vec3 above{x, high[1] + 1, z};
+            const float length = high[1] - low[1] + 2;
+            const bool hit_a = whole.ray(above, down, length, 0, up, a);
+            const bool hit_b = chunked.ray(above, down, length, 0, up, b);
+            CHECK_EQ(hit_a, hit_b);
+            CHECK(std::fabs(a.distance - b.distance) <= 1e-6F * reach);
+        }
+    }
+    CHECK(queries > 0);
 }

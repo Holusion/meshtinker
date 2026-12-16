@@ -119,6 +119,10 @@ Soup readSoup(gltf::Document& document, common::Workspace& workspace, common::Di
                 if (vertices >= std::numeric_limits<std::uint32_t>::max()) {
                     throw common::rejected("too-large", "The scene has more than 2^32 - 1 vertices");
                 }
+                // Bvh's clusters address corners with 32-bit offsets.
+                if (corners >= std::numeric_limits<std::uint32_t>::max()) {
+                    throw common::rejected("too-large", "The scene has more than 2^32 - 1 triangle corners");
+                }
                 soup.placements.push_back(placement);
             }
         }

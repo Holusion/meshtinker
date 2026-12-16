@@ -1,5 +1,7 @@
 #include "bvh.hpp"
 
+#include "parallel.hpp"
+
 #include <meshoptimizer.h>
 
 #include <algorithm>
@@ -16,6 +18,23 @@ constexpr std::size_t max_vertices = 64;
 constexpr std::size_t min_triangles = 16;
 constexpr std::size_t max_triangles = 64;
 constexpr float fill_weight = 0.5F;
+
+// Chunks are runs of cells in Morton order, in a grid of 2^grid_bits cells
+// along the soup's longest side, so that each holds neighbouring triangles.
+constexpr std::uint32_t grid_bits = 7;
+constexpr std::uint32_t grid_cells = 1U << grid_bits;
+
+// Each of a cell coordinate's grid_bits bits at every third bit, for Morton
+// codes.
+std::array<std::uint32_t, grid_cells> mortonSpread() {
+    std::array<std::uint32_t, grid_cells> spread{};
+    for (std::uint32_t x = 0; x < grid_cells; ++x) {
+        for (std::uint32_t b = 0; b < grid_bits; ++b) {
+            spread[x] |= ((x >> b) & 1U) << (3 * b);
+        }
+    }
+    return spread;
+}
 
 Vec3 sub(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 Vec3 add(const Vec3& a, const Vec3& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
@@ -102,25 +121,107 @@ std::pair<float, float> closestOnTriangle(const Vec3& p, const Vec3& a, const Ve
 
 } // namespace
 
-Bvh::Bvh(const Soup& soup, common::Workspace& workspace) : soup_(soup) {
+Bvh::Bvh(const Soup& soup, common::Workspace& workspace, std::size_t chunk_triangles) : soup_(soup) {
     const std::size_t index_count = soup.indices.size();
     if (index_count == 0) {
         return;
     }
-    const std::size_t bound = meshopt_buildMeshletsBound(index_count, max_vertices, min_triangles);
-    common::LargeArray<meshopt_Meshlet> meshlets(workspace, bound);
+    const std::size_t triangle_count = index_count / 3;
+    // Chunks of the soup's triangles, by their first triangle in
+    // `chunk_indices`, and the end.
+    std::vector<std::size_t> chunk_starts{0};
+    const std::uint32_t* chunk_indices = soup.indices.data();
+    common::LargeArray<std::uint32_t> sorted;
+    if (triangle_count > chunk_triangles) {
+        Vec3 low{1e30F, 1e30F, 1e30F};
+        Vec3 high{-1e30F, -1e30F, -1e30F};
+        for (std::size_t i = 0; i + 2 < soup.positions.size(); i += 3) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                low[k] = std::min(low[k], soup.positions[i + k]);
+                high[k] = std::max(high[k], soup.positions[i + k]);
+            }
+        }
+        const float side = std::max({high[0] - low[0], high[1] - low[1], high[2] - low[2]});
+        // Thirds of the centroid's offset from `low`, in cells.
+        const float scale = side > 0 ? static_cast<float>(grid_cells) / (3 * side) : 0;
+        const std::array<std::uint32_t, grid_cells> spread = mortonSpread();
+        const auto cellOf = [&](std::size_t t) {
+            std::uint32_t code = 0;
+            for (std::size_t k = 0; k < 3; ++k) {
+                float sum = -3 * low[k];
+                for (std::size_t c = 0; c < 3; ++c) {
+                    sum += soup.positions[3 * static_cast<std::size_t>(soup.indices[3 * t + c]) + k];
+                }
+                const float cell = std::clamp(sum * scale, 0.0F, static_cast<float>(grid_cells - 1));
+                code |= spread[static_cast<std::size_t>(cell)] << k;
+            }
+            return code;
+        };
+        // A counting sort of the triangles by cell, cut into runs of at least
+        // chunk_triangles (the last one excepted).
+        std::vector<std::uint64_t> starts(std::size_t{1} << (3 * grid_bits), 0);
+        for (std::size_t t = 0; t < triangle_count; ++t) {
+            ++starts[cellOf(t)];
+        }
+        std::uint64_t total = 0;
+        std::uint64_t run = 0;
+        for (std::uint64_t& start : starts) {
+            const std::uint64_t count = start;
+            start = total;
+            total += count;
+            run += count;
+            if (run >= chunk_triangles && total < triangle_count) {
+                chunk_starts.push_back(static_cast<std::size_t>(total));
+                run = 0;
+            }
+        }
+        sorted = common::LargeArray<std::uint32_t>(workspace, index_count);
+        for (std::size_t t = 0; t < triangle_count; ++t) {
+            const auto to = static_cast<std::size_t>(starts[cellOf(t)]++);
+            for (std::size_t c = 0; c < 3; ++c) {
+                sorted[3 * to + c] = soup.indices[3 * t + c];
+            }
+        }
+        chunk_indices = sorted.data();
+    }
+    chunk_starts.push_back(triangle_count);
+
+    // Each chunk's clusters, in its own range of the output arrays: a
+    // chunk's clusters hold at most as many vertices and triangle corners as
+    // the chunk has corners.
+    const std::size_t chunks = chunk_starts.size() - 1;
+    std::vector<std::size_t> meshlet_starts(chunks + 1, 0);
+    for (std::size_t c = 0; c < chunks; ++c) {
+        meshlet_starts[c + 1] =
+            meshlet_starts[c] + meshopt_buildMeshletsBound(3 * (chunk_starts[c + 1] - chunk_starts[c]), max_vertices,
+                                                           min_triangles);
+    }
+    common::LargeArray<meshopt_Meshlet> meshlets(workspace, meshlet_starts[chunks]);
     cluster_vertices_ = common::LargeArray<std::uint32_t>(workspace, index_count);
     cluster_triangles_ = common::LargeArray<std::uint8_t>(workspace, index_count);
-    cluster_count_ = meshopt_buildMeshletsSpatial(meshlets.data(), cluster_vertices_.data(), cluster_triangles_.data(),
-                                                  soup.indices.data(), index_count, soup.positions.data(),
-                                                  soup.vertexCount(), 3 * sizeof(float), max_vertices, min_triangles,
-                                                  max_triangles, fill_weight);
+    std::vector<std::size_t> made(chunks, 0);
+    parallelEach(chunks, [&](std::size_t c) {
+        const std::size_t first = 3 * chunk_starts[c];
+        made[c] = meshopt_buildMeshletsSpatial(
+            meshlets.data() + meshlet_starts[c], cluster_vertices_.data() + first, cluster_triangles_.data() + first,
+            chunk_indices + first, 3 * chunk_starts[c + 1] - first, soup.positions.data(), soup.vertexCount(),
+            3 * sizeof(float), max_vertices, min_triangles, max_triangles, fill_weight);
+    });
+    sorted = common::LargeArray<std::uint32_t>();
+    for (const std::size_t count : made) {
+        cluster_count_ += count;
+    }
     clusters_ = common::LargeArray<Cluster>(workspace, cluster_count_);
-    for (std::size_t c = 0; c < cluster_count_; ++c) {
-        clusters_[c] = {meshlets[c].vertex_offset, meshlets[c].triangle_offset, meshlets[c].triangle_count};
+    std::size_t next_cluster = 0;
+    for (std::size_t c = 0; c < chunks; ++c) {
+        // Offsets fit: soup.indices has fewer than 2^32 corners (readSoup).
+        const auto first = static_cast<std::uint32_t>(3 * chunk_starts[c]);
+        for (std::size_t m = meshlet_starts[c]; m < meshlet_starts[c] + made[c]; ++m) {
+            clusters_[next_cluster++] = {first + meshlets[m].vertex_offset, first + meshlets[m].triangle_offset,
+                                    meshlets[m].triangle_count};
+        }
     }
     meshlets = common::LargeArray<meshopt_Meshlet>();
-
     // Each cluster's box and centre.
     common::LargeArray<Node> boxes(workspace, cluster_count_);
     for (std::size_t c = 0; c < cluster_count_; ++c) {

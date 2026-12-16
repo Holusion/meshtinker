@@ -59,16 +59,16 @@ Each texel a chart covers is sampled at `--samples` × `--samples` points, evenl
 
 **D is measured, not asked for.** `rebake` builds the source's spatial index first anyway. It then measures the closest-point distance to the source from the centres of the low-poly triangles (up to 20,000 of them, evenly picked), and takes twice the 99th percentile, at least 10⁻⁵ of the scene's size. That works in file mode, where no chain records the simplification error, and it uses the real distance rather than meshoptimizer's estimate. The report gives D. No option overrides it: one would be added if a model needs it, as a fraction of the scene's size like `simplify --error`.
 
-**The spatial index is meshtinker's own:** a bounding volume hierarchy over clusters of 16 to 64 source triangles, made with meshoptimizer's `meshopt_buildMeshletsSpatial` (clusters for ray tracing), in `common::LargeArray`s. The hierarchy halves its clusters at the median of their centres along the longest axis, down to leaves of two clusters (`src/commands/rebake/bvh.cpp`). It stays within the heap budget and spills to memory-mapped workspace files beyond, like every per-face working array ([files-and-memory.md](files-and-memory.md)). Embree would be faster, but its index lives on the heap, 1 to 2 GB for a 20-million-face source, and it is a large dependency to download and build. tinybvh's allocators and C++17 support weren't checked. The rays are few: a 1024² atlas at 2×2 samples is 4 million rays. Embree stays the fallback if measurements show the rays dominate the time.
+**The spatial index is meshtinker's own:** a bounding volume hierarchy over clusters of 16 to 64 source triangles, made with meshoptimizer's `meshopt_buildMeshletsSpatial` (clusters for ray tracing), in `common::LargeArray`s. That call runs on one thread, and took 50 s of a 32-million-face source's 85 s: the source's triangles are first sorted into chunks of at least 262,144 neighbours (by the Morton order of their centroid's cell, in a grid of 128 cells along the scene's longest side), and each chunk is clustered on its own thread. The chunks depend on the source alone, so the bake is the same on any number of cores. The hierarchy halves its clusters at the median of their centres along the longest axis, down to leaves of two clusters (`src/commands/rebake/bvh.cpp`). It stays within the heap budget and spills to memory-mapped workspace files beyond, like every per-face working array ([files-and-memory.md](files-and-memory.md)). Embree would be faster, but its index lives on the heap, 1 to 2 GB for a 20-million-face source, and it is a large dependency to download and build. tinybvh's allocators and C++17 support weren't checked. The rays are few: a 1024² atlas at 2×2 samples is 4 million rays. Embree stays the fallback if measurements show the rays dominate the time.
 
-### 3. Sampling the source's images, one at a time
+### 3. Sampling the source's images, two at a time
 
-Decoded images are held one at a time ([images.md](images.md#memory-and-threads)), but samples next to each other can land on different source images. So the bake runs in two passes:
+Decoded images are held two at a time ([images.md](images.md#memory-and-threads)), but samples next to each other can land on different source images. So the bake runs in two passes:
 
 1. **Hits:** every sample's hit is recorded in a working array (the source triangle's three vertices, two barycentric weights, and the sample's spacing on the low-poly surface: 24 bytes), with no image decoded. The samples are then sorted by the source image they need.
 2. **Colours:** each source image is decoded once, with its mip pyramid (8-bit sRGB, averaged in linear light), and its samples are read from it. The mip level comes from the sample's footprint on the source: its spacing on the low-poly surface, times the source triangle's texture density (the square root of its UV area over its world area), in texels. Reads are trilinear, in linear light, wrapped as the texture's sampler says. Each sample is multiplied by its source material's `baseColorFactor` and by the source's `COLOR_0` if any, and kept as four floats. A texel is the mean of its samples, written as sRGB.
 
-Both passes run on every core: over the covered texels, then over the samples of one image.
+Both passes run on every core: over the covered texels, then over the samples of one image. Decoding an image runs on one thread, and takes much longer than reading its samples: two images are decoded at once, each on its own thread, and the next one starts once the samples of one have been read. The mips are built on every core, and converted back to sRGB through a lookup that gives the same byte as the formula for every float in [0, 1] (checked over all of them), without its `pow`, which took three quarters of an 8k image's time.
 
 ### 4. Output
 
@@ -133,10 +133,10 @@ On the terrain scan's tiles, the low-poly model from `simplify --positions-only 
 
 | Tile | Source | Low-poly | `--size` | Atlas | Hit, fell back, missed | Time | Heap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `terrain-tile-b` | 256,474 faces, 8 images | 3,668 faces | 1024 | 848 × 1004, 111 charts, 69 % covered | 99.55 %, 0.41 %, 0.04 % | 27 s | 561 MiB |
-| `terrain-tile-a` | 32,154,679 faces, 31 images | 55,377 faces | 2048 | 2008 × 2012, 4,112 charts, 44 % covered | 99.54 %, 0.44 %, 0.02 % | 207 s | 798 MiB |
+| `terrain-tile-b` | 256,474 faces, 8 images | 3,668 faces | 1024 | 848 × 1004, 111 charts, 69 % covered | 99.55 %, 0.41 %, 0.04 % | 8 s | 1.1 GiB |
+| `terrain-tile-a` | 32,154,679 faces, 31 images | 55,377 faces | 2048 | 2008 × 2012, 4,112 charts, 44 % covered | 99.54 %, 0.44 %, 0.02 % | 63 s | 1.1 GiB |
 
-On the large tile, reading the source and building its index takes 85 s, the 7 million samples' rays 38 s, and decoding and sampling the 31 images the rest, about 3 s each. The heap holds one decoded 8k image and its mips (340 MB), and the working arrays (256 MiB). xatlas's many small charts on a fragmented low-poly surface waste half the atlas: top-down charts for terrain are planned ([Later](#later)).
+On 4 cores, while another job kept them half busy. On the large tile, reading the source and building its index takes 16 s, the 7 million samples' rays 27 s, and decoding and sampling the 31 images the rest, about 1.3 s each, two at a time. The heap holds two decoded 8k images and their mips (340 MB each), one of them while it is being decoded, which takes up to twice the image, and the working arrays (256 MiB). Decoding one image at a time, and building the index and the mips on one thread, takes 186 s and 770 MiB on the large tile under the same load: the second image costs about 400 MiB for a third of the time. xatlas's many small charts on a fragmented low-poly surface waste half the atlas: top-down charts for terrain are planned ([Later](#later)).
 
 ## Validation
 

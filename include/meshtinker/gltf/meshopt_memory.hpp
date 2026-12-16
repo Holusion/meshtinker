@@ -9,7 +9,10 @@ namespace meshtinker::gltf {
 // blocks of `workspace` beyond. Its simplifier and optimizers allocate tens of
 // bytes per vertex, which would put a whole primitive's working set on the
 // heap otherwise (docs/files-and-memory.md). meshopt_setAllocator is
-// process-wide: one at a time, from one thread.
+// process-wide: one at a time, made and destroyed on one thread.
+// meshoptimizer may run on several threads while it lives, as long as nothing
+// else takes blocks from `workspace` meanwhile: its allocations are locked
+// against each other only.
 class MeshoptMemory {
 public:
     explicit MeshoptMemory(common::Workspace& workspace);

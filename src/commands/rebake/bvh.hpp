@@ -6,6 +6,7 @@
 #include "meshtinker/common/workspace.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace meshtinker::rebake {
@@ -29,7 +30,12 @@ struct SurfacePoint {
 // Queries are const, for any number of threads.
 class Bvh {
 public:
-    Bvh(const Soup& soup, common::Workspace& workspace);
+    // meshopt_buildMeshletsSpatial runs on one thread: clusters are made in
+    // chunks of at least `chunk_triangles` neighbouring triangles, by Morton
+    // order, on as many threads as there are chunks. The chunks depend on the
+    // soup alone, so that the clusters are the same on any machine.
+    static constexpr std::size_t default_chunk_triangles = std::size_t{1} << 18;
+    Bvh(const Soup& soup, common::Workspace& workspace, std::size_t chunk_triangles = default_chunk_triangles);
 
     // Along the segment from `origin` in direction `direction` (unit length)
     // up to `length`, the crossing nearest to `target` (a distance along it),

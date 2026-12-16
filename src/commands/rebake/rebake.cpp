@@ -1,6 +1,7 @@
 #include "rebake.hpp"
 
 #include "bvh.hpp"
+#include "parallel.hpp"
 #include "soup.hpp"
 
 #include "meshtinker/common/failure.hpp"
@@ -22,15 +23,13 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <deque>
-#include <exception>
-#include <functional>
+#include <future>
 #include <limits>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
-#include <thread>
 #include <utility>
 
 namespace meshtinker::rebake {
@@ -46,35 +45,6 @@ constexpr int repeat = 10497;
 constexpr int mirrored_repeat = 33648;
 
 double secondsSince(Clock::time_point start) { return std::chrono::duration<double>(Clock::now() - start).count(); }
-
-// Runs `work(begin, end)` over [0, count) in contiguous ranges, one per thread.
-void parallelFor(std::size_t count, const std::function<void(std::size_t, std::size_t)>& work) {
-    const std::size_t threads = std::max<std::size_t>(1, std::min<std::size_t>(image::threadCount(), count / 1024 + 1));
-    if (threads == 1) {
-        work(0, count);
-        return;
-    }
-    std::vector<std::thread> pool;
-    pool.reserve(threads);
-    std::exception_ptr failure;
-    std::mutex failure_mutex;
-    for (std::size_t t = 0; t < threads; ++t) {
-        pool.emplace_back([&, t] {
-            try {
-                work(count * t / threads, count * (t + 1) / threads);
-            } catch (...) {
-                const std::lock_guard<std::mutex> lock(failure_mutex);
-                failure = std::current_exception();
-            }
-        });
-    }
-    for (std::thread& thread : pool) {
-        thread.join();
-    }
-    if (failure) {
-        std::rethrow_exception(failure);
-    }
-}
 
 Vec3 sub(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 float dot(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -93,6 +63,52 @@ float toLinear(float c) { return c <= 0.04045F ? c / 12.92F : std::pow((c + 0.05
 float toSrgb(float c) {
     c = std::clamp(c, 0.0F, 1.0F);
     return c <= 0.0031308F ? c * 12.92F : 1.055F * std::pow(c, 1 / 2.4F) - 0.055F;
+}
+
+// lround(toSrgb(c) * 255) without std::pow, which made building a source
+// image's mips four times slower than decoding it. `starts` holds the least
+// value of each byte above 0, found once by bisection over the floats in
+// [0, 1], where toSrgb increases; `buckets` the byte at each multiple of
+// 1/4096. Two starts are at least 1 / (255 * 12.92) = 3.0e-4 apart, more
+// than a bucket, so a value is at most one start past its bucket's byte.
+// Every float gives the same byte both ways.
+std::uint8_t srgbByte(float c) {
+    constexpr std::size_t bucket_count = 4096;
+    struct Tables {
+        std::array<float, 256> starts{};
+        std::array<std::uint8_t, bucket_count + 1> buckets{};
+    };
+    static const Tables tables = [] {
+        const auto byteOf = [](std::uint32_t bits) {
+            float value = 0;
+            std::memcpy(&value, &bits, sizeof value);
+            return std::lround(toSrgb(value) * 255.0F);
+        };
+        Tables result;
+        for (std::size_t k = 1; k < 256; ++k) {
+            std::uint32_t low = 0;
+            std::uint32_t high = 0x3f800000; // 1.0F, whose byte is 255
+            while (low < high) {
+                const std::uint32_t middle = low + (high - low) / 2;
+                if (byteOf(middle) >= static_cast<long>(k)) {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
+            }
+            std::memcpy(&result.starts[k - 1], &low, sizeof low);
+        }
+        result.starts[255] = 2; // past 1, for byte 255
+        for (std::size_t b = 0; b <= bucket_count; ++b) {
+            result.buckets[b] = static_cast<std::uint8_t>(
+                std::lround(toSrgb(static_cast<float>(b) / static_cast<float>(bucket_count)) * 255.0F));
+        }
+        return result;
+    }();
+    c = std::clamp(c, 0.0F, 1.0F);
+    // Exact: scaling by a power of two only changes the exponent.
+    const std::uint8_t byte = tables.buckets[static_cast<std::size_t>(c * static_cast<float>(bucket_count))];
+    return static_cast<std::uint8_t>(byte + (c >= tables.starts[byte] ? 1 : 0));
 }
 
 const std::array<float, 256>& linearTable() {
@@ -144,27 +160,29 @@ struct Pyramid {
             coarse.width = std::max(1U, fine.width / 2);
             coarse.height = std::max(1U, fine.height / 2);
             coarse.pixels.resize(coarse.texels() * 4);
-            for (std::uint32_t y = 0; y < coarse.height; ++y) {
-                for (std::uint32_t x = 0; x < coarse.width; ++x) {
-                    float sum[4] = {0, 0, 0, 0};
-                    for (std::uint32_t j = 0; j < 2; ++j) {
-                        for (std::uint32_t i = 0; i < 2; ++i) {
-                            const std::uint32_t fx = std::min(fine.width - 1, 2 * x + i);
-                            const std::uint32_t fy = std::min(fine.height - 1, 2 * y + j);
-                            const std::uint8_t* p = &fine.pixels[(std::size_t{fy} * fine.width + fx) * 4];
-                            for (std::size_t c = 0; c < 3; ++c) {
-                                sum[c] += linear[p[c]];
+            parallelFor(coarse.height, [&](std::size_t first_row, std::size_t end_row) {
+                for (auto y = static_cast<std::uint32_t>(first_row); y < end_row; ++y) {
+                    for (std::uint32_t x = 0; x < coarse.width; ++x) {
+                        float sum[4] = {0, 0, 0, 0};
+                        for (std::uint32_t j = 0; j < 2; ++j) {
+                            for (std::uint32_t i = 0; i < 2; ++i) {
+                                const std::uint32_t fx = std::min(fine.width - 1, 2 * x + i);
+                                const std::uint32_t fy = std::min(fine.height - 1, 2 * y + j);
+                                const std::uint8_t* p = &fine.pixels[(std::size_t{fy} * fine.width + fx) * 4];
+                                for (std::size_t c = 0; c < 3; ++c) {
+                                    sum[c] += linear[p[c]];
+                                }
+                                sum[3] += static_cast<float>(p[3]) / 255.0F;
                             }
-                            sum[3] += static_cast<float>(p[3]) / 255.0F;
                         }
+                        std::uint8_t* out = &coarse.pixels[(std::size_t{y} * coarse.width + x) * 4];
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            out[c] = srgbByte(sum[c] / 4);
+                        }
+                        out[3] = static_cast<std::uint8_t>(std::lround(sum[3] / 4 * 255.0F));
                     }
-                    std::uint8_t* out = &coarse.pixels[(std::size_t{y} * coarse.width + x) * 4];
-                    for (std::size_t c = 0; c < 3; ++c) {
-                        out[c] = static_cast<std::uint8_t>(std::lround(toSrgb(sum[c] / 4) * 255.0F));
-                    }
-                    out[3] = static_cast<std::uint8_t>(std::lround(sum[3] / 4 * 255.0F));
                 }
-            }
+            });
             levels.push_back(std::move(coarse));
         }
     }
@@ -701,6 +719,37 @@ Report rebake(const fs::path& input, const fs::path& source_path, const fs::path
                 }
             }
         }
+        // Decoding an image runs on one thread, and sampling it, which takes
+        // much less time, on all: two images are decoded at once, each with
+        // its mips, and the next one starts when the samples of one have been
+        // read, so that two are held at most (docs/rebake.md#3-sampling-the-sources-images-two-at-a-time).
+        constexpr std::size_t decoded_at_once = 2;
+        struct Loaded {
+            std::unique_ptr<Pyramid> pyramid;
+            std::string error;
+            double seconds = 0;
+        };
+        const auto load = [&source](std::size_t b) {
+            Loaded loaded;
+            const Clock::time_point image_start = Clock::now();
+            std::optional<image::Image> decoded = image::decode(source.image(b).bytes, loaded.error);
+            if (decoded) {
+                loaded.pyramid = std::make_unique<Pyramid>(std::move(*decoded));
+            }
+            loaded.seconds = secondsSince(image_start);
+            return loaded;
+        };
+        std::vector<std::size_t> sampled_images;
+        for (std::size_t b = 0; b + 1 < buckets; ++b) {
+            if (starts[b + 1] > starts[b]) {
+                sampled_images.push_back(b);
+            }
+        }
+        std::deque<std::future<Loaded>> decoding;
+        std::size_t next_decoded = 0;
+        while (next_decoded < sampled_images.size() && decoding.size() < decoded_at_once) {
+            decoding.push_back(std::async(std::launch::async, load, sampled_images[next_decoded++]));
+        }
         for (std::size_t b = 0; b < buckets; ++b) {
             const auto first = static_cast<std::size_t>(starts[b]);
             const auto count = static_cast<std::size_t>(starts[b + 1] - starts[b]);
@@ -709,20 +758,19 @@ Report rebake(const fs::path& input, const fs::path& source_path, const fs::path
             }
             std::unique_ptr<Pyramid> pyramid;
             if (b + 1 < buckets) {
-                const Clock::time_point image_start = Clock::now();
-                std::string error;
-                std::optional<image::Image> decoded = image::decode(source.image(b).bytes, error);
-                if (decoded) {
-                    pyramid = std::make_unique<Pyramid>(std::move(*decoded));
-                    common::logger().info("Sampled image " + std::to_string(b) + " (" +
+                Loaded loaded = decoding.front().get();
+                decoding.pop_front();
+                pyramid = std::move(loaded.pyramid);
+                if (pyramid) {
+                    common::logger().info("Decoded image " + std::to_string(b) + " (" +
                                           std::to_string(pyramid->levels.front().width) + "x" +
-                                          std::to_string(pyramid->levels.front().height) + ") for " +
-                                          std::to_string(count) + " samples in " +
-                                          common::formatDuration(secondsSince(image_start)));
+                                          std::to_string(pyramid->levels.front().height) + ") in " +
+                                          common::formatDuration(loaded.seconds) + ", for " + std::to_string(count) +
+                                          " samples");
                 } else {
                     diagnostics.warn("rebake-image-unreadable",
                                      "Source images that can't be decoded were baked as their material's factor",
-                                     "image " + std::to_string(b) + ": " + error);
+                                     "image " + std::to_string(b) + ": " + loaded.error);
                 }
             }
             parallelFor(count, [&](std::size_t begin, std::size_t end) {
@@ -777,6 +825,12 @@ Report rebake(const fs::path& input, const fs::path& source_path, const fs::path
                     colors[index] = color;
                 }
             });
+            if (b + 1 < buckets) {
+                pyramid.reset();
+                if (next_decoded < sampled_images.size()) {
+                    decoding.push_back(std::async(std::launch::async, load, sampled_images[next_decoded++]));
+                }
+            }
         }
     }
 
@@ -807,8 +861,7 @@ Report rebake(const fs::path& input, const fs::path& source_path, const fs::path
         const std::size_t texel = covered[i];
         mask[texel] = 1;
         for (std::size_t c = 0; c < 3; ++c) {
-            baked.pixels[texel * 4 + c] =
-                static_cast<std::uint8_t>(std::lround(toSrgb(sum[c] / static_cast<float>(count)) * 255.0F));
+            baked.pixels[texel * 4 + c] = srgbByte(sum[c] / static_cast<float>(count));
         }
         baked.pixels[texel * 4 + 3] =
             static_cast<std::uint8_t>(std::lround(std::clamp(sum[3] / static_cast<float>(count), 0.0F, 1.0F) * 255.0F));

@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 #include <map>
+#include <mutex>
 #include <new>
 
 namespace meshtinker::gltf {
@@ -20,11 +21,16 @@ struct Allocations {
     std::map<void*, common::ScratchBlock> scratch;
 };
 Allocations* allocations = nullptr;
+// meshoptimizer functions may run on several threads at once (rebake
+// clusters chunks of a mesh in parallel): the workspace and the maps above
+// are shared. Its allocations are few and large, so one lock costs nothing.
+std::mutex allocations_mutex;
 
 // meshoptimizer can't report a failure: a full disk or a failed allocation
 // throws through it, as std::bad_alloc does from operator new. Its blocks
 // share the heap budget of common::LargeArray.
 void* allocate(size_t size) {
+    const std::lock_guard<std::mutex> lock(allocations_mutex);
     std::atomic<std::uint64_t>& heap_bytes = common::largeArrayHeapBytes();
     if (current != nullptr && heap_bytes.fetch_add(size) + size > common::heap_array_limit) {
         heap_bytes.fetch_sub(size);
@@ -48,6 +54,7 @@ void* allocate(size_t size) {
 }
 
 void deallocate(void* data) {
+    const std::lock_guard<std::mutex> lock(allocations_mutex);
     if (allocations != nullptr) {
         if (const auto found = allocations->scratch.find(data); found != allocations->scratch.end()) {
             allocations->scratch.erase(found);
