@@ -1554,6 +1554,41 @@ fixtures['bake-terrain'] = async (dir) => {
   });
 };
 
+fixtures['scan-seams'] = (dir) => {
+  // Two chunks of a bumpy terrain, side by side, as scans are cut: along
+  // x = 1, each has its own vertices, 0.0002 apart, so the chunks share no
+  // vertex there and the seam is an open border of each.
+  const b = new Builder();
+  const n = 8;
+  const primitives = [];
+  for (let chunk = 0; chunk < 2; chunk++) {
+    const positions = [], indices = [];
+    for (let j = 0; j <= n; j++) {
+      for (let i = 0; i <= n; i++) {
+        let x = chunk + i / n;
+        const z = j / n;
+        if (chunk === 1 && i === 0) x += j % 2 === 0 ? 0.0002 : -0.0002;
+        positions.push(x, terrainHeight(x, z), z);
+      }
+    }
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const a = j * (n + 1) + i, c = a + 1, bb = a + n + 1, d = bb + 1;
+        indices.push(a, bb, c, c, bb, d);
+      }
+    }
+    primitives.push({ attributes: { POSITION: b.floats(positions, 'VEC3') }, indices: b.indices(indices) });
+  }
+  const { node } = b.meshNode(primitives, {}, 'Chunks');
+  b.json.scene = b.scene([node]);
+  b.write(path.join(dir, 'scan-seams.gltf'));
+  writeExpected(dir, {
+    description: 'Two chunks of a bumpy terrain, 2 by 1, that meet along x = 1 without sharing vertices: the seam\'s vertices are 0.0002 apart, alternately on either side.',
+    geometry: { primitives: 2, vertices: 2 * 81, faces: 2 * 128 },
+    bounds: { min: [0, -0.05, 0], max: [2, 0.05, 1], tolerance: 0.01 },
+  });
+};
+
 /** A quad in the plane z, from (x0, y0) to (x1, y1), facing +z or -z. */
 function facingQuad(b, { x0, y0, x1, y1, z, facing, uv = true }) {
   const attributes = {

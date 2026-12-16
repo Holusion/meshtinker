@@ -43,6 +43,9 @@ struct Report {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     std::uint64_t charts = 0;
+    // The padding the charts were packed with: --padding, or less when
+    // they didn't fit with it.
+    std::uint32_t padding = 0;
     // Texels a chart covers, over the image's.
     double occupancy = 0;
     // D, relative to the scene's size, and the scene's size (world units).

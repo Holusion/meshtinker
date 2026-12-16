@@ -164,13 +164,14 @@ BorderDistance borderDistance(const float* positions, std::size_t vertex_count, 
         const Point p = at(positions, v);
         const Cell c = cellOf(p);
         double best = 1e300;
-        // Shells of cells around p's, outwards: an edge outside the cube of
-        // radius r is at least r cells away. Past a few shells, every edge is
-        // measured instead.
+        // Shells of cells around p's, outwards: once shells 0 to r - 1 are
+        // measured, an edge left is in a cell r or more away, so at least
+        // r - 1 cells away from p, wherever p is in its own. Past a few
+        // shells, every edge is measured instead.
         constexpr std::int64_t shells = 8;
         std::int64_t r = 0;
         for (; r <= shells && r <= reach + std::max({std::abs(c[0]), std::abs(c[1]), std::abs(c[2])}); ++r) {
-            if (best <= static_cast<double>(r) * cell) {
+            if (r > 0 && best <= static_cast<double>(r - 1) * cell) {
                 break;
             }
             for (std::int64_t x = std::max<std::int64_t>(0, c[0] - r); x <= std::min(last[0], c[0] + r); ++x) {
@@ -204,6 +205,104 @@ BorderDistance borderDistance(const float* positions, std::size_t vertex_count, 
     result.p99 = distances[p99];
     result.max = *std::max_element(distances.begin(), distances.end());
     return result;
+}
+
+std::uint64_t weldSeams(const float* positions, std::size_t vertex_count, common::LargeArray<std::uint32_t>& indices,
+                        double tolerance, common::Workspace& workspace) {
+    if (tolerance <= 0) {
+        return 0;
+    }
+    std::vector<std::uint32_t> border;
+    {
+        const common::LargeArray<std::uint8_t> on_border = borderVertices(indices.data(), indices.size(), vertex_count, workspace);
+        for (std::size_t v = 0; v < vertex_count; ++v) {
+            if (on_border[v] != 0) {
+                border.push_back(static_cast<std::uint32_t>(v));
+            }
+        }
+    }
+    // Border vertices by grid cell of side `tolerance`.
+    using Cell = std::array<std::int64_t, 3>;
+    const auto cellOf = [&](std::uint32_t v) {
+        const Point p = at(positions, v);
+        return Cell{static_cast<std::int64_t>(std::floor(p[0] / tolerance)),
+                    static_cast<std::int64_t>(std::floor(p[1] / tolerance)),
+                    static_cast<std::int64_t>(std::floor(p[2] / tolerance))};
+    };
+    const auto keyOf = [](const Cell& c) {
+        return (static_cast<std::uint64_t>(c[0]) * 73856093U) ^ (static_cast<std::uint64_t>(c[1]) * 19349663U) ^
+               (static_cast<std::uint64_t>(c[2]) * 83492791U);
+    };
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> grid;
+    grid.reserve(border.size());
+    for (std::size_t i = 0; i < border.size(); ++i) {
+        grid[keyOf(cellOf(border[i]))].push_back(static_cast<std::uint32_t>(i));
+    }
+    std::vector<std::uint32_t> parent(border.size());
+    for (std::size_t i = 0; i < parent.size(); ++i) {
+        parent[i] = static_cast<std::uint32_t>(i);
+    }
+    const auto root = [&](std::uint32_t i) {
+        while (parent[i] != i) {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        return i;
+    };
+    const double tolerance2 = tolerance * tolerance;
+    for (std::size_t i = 0; i < border.size(); ++i) {
+        const Point p = at(positions, border[i]);
+        const Cell c = cellOf(border[i]);
+        for (std::int64_t dx = -1; dx <= 1; ++dx) {
+            for (std::int64_t dy = -1; dy <= 1; ++dy) {
+                for (std::int64_t dz = -1; dz <= 1; ++dz) {
+                    const auto it = grid.find(keyOf({c[0] + dx, c[1] + dy, c[2] + dz}));
+                    if (it == grid.end()) {
+                        continue;
+                    }
+                    for (const std::uint32_t j : it->second) {
+                        if (j <= i) {
+                            continue;
+                        }
+                        const Point q = at(positions, border[j]);
+                        const double d2 = (p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) +
+                                          (p[2] - q[2]) * (p[2] - q[2]);
+                        if (d2 <= tolerance2) {
+                            const std::uint32_t a = root(static_cast<std::uint32_t>(i));
+                            const std::uint32_t b = root(j);
+                            parent[std::max(a, b)] = std::min(a, b);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    std::unordered_map<std::uint32_t, std::uint32_t> target;
+    for (std::size_t i = 0; i < border.size(); ++i) {
+        const std::uint32_t r = root(static_cast<std::uint32_t>(i));
+        if (r != i) {
+            target[border[i]] = border[r];
+        }
+    }
+    if (target.empty()) {
+        return 0;
+    }
+    std::size_t kept = 0;
+    for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+        std::array<std::uint32_t, 3> triangle{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const auto it = target.find(indices[t + k]);
+            triangle[k] = it != target.end() ? it->second : indices[t + k];
+        }
+        if (triangle[0] == triangle[1] || triangle[1] == triangle[2] || triangle[0] == triangle[2]) {
+            continue;
+        }
+        for (std::size_t k = 0; k < 3; ++k) {
+            indices[kept++] = triangle[k];
+        }
+    }
+    indices.shrink(kept);
+    return target.size();
 }
 
 } // namespace meshtinker::simplify

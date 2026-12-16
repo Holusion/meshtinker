@@ -418,18 +418,41 @@ Report rebake(const fs::path& input, const fs::path& source_path, const fs::path
     pack_options.padding = options.padding;
     pack_options.bilinear = true;
     xatlas::Generate(atlas.get(), chart_options, pack_options);
-    for (int attempt = 0; attempt < 8 && atlas->width > 0; ++attempt) {
-        const std::uint32_t side = std::max(atlas->width, atlas->height);
-        if (attempt > 0 && side <= options.size && side * 100 >= options.size * 97) {
-            break;
+    // Packs at the scale that makes the atlas's longest side `size`, or just
+    // under: xatlas estimates the scale from the charts' area, so it's
+    // corrected from the side it gets.
+    const auto fit = [&]() {
+        for (int attempt = 0; attempt < 8 && atlas->width > 0; ++attempt) {
+            const std::uint32_t side = std::max(atlas->width, atlas->height);
+            if (attempt > 0 && side <= options.size && side * 100 >= options.size * 97) {
+                break;
+            }
+            pack_options.texelsPerUnit = atlas->texelsPerUnit * static_cast<float>(options.size) /
+                                         static_cast<float>(side) * (attempt == 0 ? 1.0F : 0.99F);
+            xatlas::PackCharts(atlas.get(), pack_options);
         }
-        pack_options.texelsPerUnit =
-            atlas->texelsPerUnit * static_cast<float>(options.size) / static_cast<float>(side) * (attempt == 0 ? 1.0F : 0.99F);
+        return atlas->width > 0 && std::max(atlas->width, atlas->height) <= options.size;
+    };
+    // Each chart takes at least a texel and its padding whatever the scale:
+    // too many charts for `size` don't fit with it. The padding then
+    // halves, down to none.
+    bool fits = fit();
+    while (!fits && pack_options.padding > 0) {
+        pack_options.padding /= 2;
+        pack_options.texelsPerUnit = 0;
         xatlas::PackCharts(atlas.get(), pack_options);
+        fits = fit();
     }
-    if (atlas->width == 0 || std::max(atlas->width, atlas->height) > options.size) {
-        throw common::rejected("atlas-failed", "xatlas couldn't pack the input's charts into " +
-                                                   std::to_string(options.size) + " texels");
+    if (!fits) {
+        throw common::rejected("atlas-failed", "xatlas couldn't pack the input's " + std::to_string(atlas->chartCount) +
+                                                   " charts into " + std::to_string(options.size) +
+                                                   " texels, even without padding");
+    }
+    report.padding = pack_options.padding;
+    if (pack_options.padding < options.padding) {
+        diagnostics.warn("rebake-padding-reduced",
+                         "The charts fit the atlas only with less padding than --padding: its mipmaps mix neighbouring charts sooner",
+                         std::to_string(atlas->chartCount) + " charts, padding " + std::to_string(pack_options.padding));
     }
     const std::uint32_t width = roundUp4(atlas->width);
     const std::uint32_t height = roundUp4(atlas->height);

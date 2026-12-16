@@ -64,6 +64,10 @@ struct Report {
     std::uint64_t border_vertices = 0;
     double border_max = 0;
     double border_p99 = 0;
+    // Open-border vertices welded across seams, before simplifying.
+    std::uint64_t seams_welded = 0;
+    // Output faces turned away from the smooth normals at their corners.
+    std::uint64_t folded_faces = 0;
 };
 
 // Simplifies the triangles of `input` and writes the model as `<stem>.gltf`,

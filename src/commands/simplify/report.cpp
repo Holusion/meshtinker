@@ -38,6 +38,8 @@ nlohmann::ordered_json toJson(const Report& report, nlohmann::ordered_json heade
         json["sceneSize"] = report.scene_size;
         json["borders"] = {{"vertices", report.border_vertices},
                            {"distance", {{"max", report.border_max}, {"p99", report.border_p99}}}};
+        json["seams"] = {{"welded", report.seams_welded}};
+        json["folded"] = report.folded_faces;
     }
     json["input"] = countsJson(report.input);
     Json files = Json::array();
@@ -67,6 +69,7 @@ void printText(std::ostream& out, const Report& report) {
         out << "Merged into one surface, scene size " << report.scene_size << "; open borders moved by at most "
             << report.border_max << " (99th percentile " << report.border_p99 << ") of it, over "
             << report.border_vertices << " border vertices\n";
+        out << "Seams welded: " << report.seams_welded << " vertices; folded faces: " << report.folded_faces << '\n';
     }
     for (const gltf::WrittenFile& file : report.files) {
         out << "  " << file.name << "  " << common::formatBytes(file.size) << '\n';

@@ -41,9 +41,11 @@ fs::path positionsOnly(const std::string& name, double error, const fs::path& di
     return directory / "low.gltf";
 }
 
-Baked bake(const fs::path& low, const std::string& source, const fs::path& directory, std::uint32_t size = 256) {
+Baked bake(const fs::path& low, const std::string& source, const fs::path& directory, std::uint32_t size = 256,
+           std::uint32_t padding = 4) {
     rebake::Options options;
     options.size = size;
+    options.padding = padding;
     Baked result;
     common::Workspace workspace(directory, false);
     common::Outputs outputs;
@@ -208,4 +210,17 @@ TEST_CASE(output_has_one_material) {
         CHECK(primitive.material == &data.materials[0]);
         CHECK_EQ(primitive.attributes_count, std::size_t{3});
     }
+}
+
+// Charts that don't fit --size with --padding around each are packed with
+// less, and a warning says so, rather than failing.
+TEST_CASE(padding_gives_way_to_size) {
+    const fs::path directory = test::workDirectory("rebake/padding");
+    const Baked baked = bake(test::fixture("bake-wall-low").model, "bake-wall", directory, 16, 8);
+    CHECK(baked.report.padding < 8);
+    CHECK(std::max(baked.report.width, baked.report.height) <= 16);
+    CHECK(baked.diagnostics.toJson().dump().find("rebake-padding-reduced") != std::string::npos);
+    const fs::path roomy = test::workDirectory("rebake/padding-roomy");
+    const Baked kept = bake(test::fixture("bake-wall-low").model, "bake-wall", roomy, 64, 4);
+    CHECK_EQ(kept.report.padding, std::uint32_t{4});
 }

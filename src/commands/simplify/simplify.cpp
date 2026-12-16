@@ -209,6 +209,29 @@ double determinant(const gltf::Matrix& m) {
 // instance that draws it, welded by position, and simplified without
 // attributes or locks. The result replaces them as one mesh on one new root
 // node; skinned and morphed primitives are left as they are.
+// Faces whose winding turns them away from the mean of their corners'
+// smooth normals: the surface folds over itself there.
+std::uint64_t foldedFaces(const float* positions, const float* normals, const common::LargeArray<std::uint32_t>& indices) {
+    std::uint64_t folded = 0;
+    for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+        std::array<std::array<double, 3>, 3> p{};
+        std::array<double, 3> n{0, 0, 0};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const std::size_t v = indices[t + k];
+            for (std::size_t c = 0; c < 3; ++c) {
+                p[k][c] = positions[3 * v + c];
+                n[c] += normals[3 * v + c];
+            }
+        }
+        const std::array<double, 3> e1{p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]};
+        const std::array<double, 3> e2{p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]};
+        const std::array<double, 3> face{e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+                                         e1[0] * e2[1] - e1[1] * e2[0]};
+        folded += face[0] * n[0] + face[1] * n[1] + face[2] * n[2] < 0 ? 1U : 0U;
+    }
+    return folded;
+}
+
 void simplifyPositions(gltf::Document& document, gltf::Layout& layout, gltf::GeometryReader& reader,
                        const std::vector<std::pair<std::size_t, std::size_t>>& members,
                        const std::vector<std::optional<gltf::TriangleData>>& primitives, const SceneScale& scene,
@@ -335,6 +358,11 @@ void simplifyPositions(gltf::Document& document, gltf::Layout& layout, gltf::Geo
 
     const bool measurable = scene.extent > 0;
     const auto error = static_cast<float>(options.error * scene.extent);
+    // Seams: pieces of surface that meet without sharing vertices, as scans
+    // cut into chunks do, closer than a tenth of the error. Unwelded, each
+    // side of a seam would move on its own and open a crack.
+    report.seams_welded = weldSeams(welded.position().values.data(), unique, corners, error / 10.0, workspace);
+    corner = corners.size();
     common::LargeArray<std::uint32_t> indices(workspace, corner);
     float result_error = 0;
     const unsigned int flags = meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPrune |
@@ -376,6 +404,7 @@ void simplifyPositions(gltf::Document& document, gltf::Layout& layout, gltf::Geo
     normal.components = 3;
     normal.values = mesh::smoothNormals(result.position().values.data(), result.vertex_count, result.indices.data(),
                                         result.indices.size(), workspace);
+    report.folded_faces = foldedFaces(result.position().values.data(), normal.values.data(), result.indices);
     result.attributes.push_back(std::move(normal));
     report.output.primitives = 1;
     report.output.vertices = result.vertex_count;

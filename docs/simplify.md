@@ -63,23 +63,35 @@ Open borders are found by meshoptimizer within each primitive, by position: a UV
 Kept texture coordinates set a floor under the face count: meshoptimizer never collapses across a UV seam, scans have many, and primitives are locked where they meet. `--positions-only` drops both, for a model whose textures [`rebake`](rebake.md) bakes again onto a new atlas:
 
 - **One surface:** every triangle primitive is placed in world space, through every node and instance that draws it (a mirroring transform reverses its triangles' winding, as a viewer does), and merged into one, welded by position, compared bit for bit. UV seams and borders between primitives disappear, and nothing is locked.
+- **Seams welded:** open-border vertices closer than a tenth of the error to another open-border vertex are welded too ([Seams](#seams)).
 - **Positions alone:** the surface is simplified with no attributes (`meshopt_simplify`), up to `--error` of the scene's size, as usual. Open borders keep meshoptimizer's handling: collapses along a border stay on it. `--lock-border` keeps them in place.
 - **Output:** one mesh with one primitive, on a new node at the root of the scene, with `POSITION` and `NORMAL` only, and no material: the old materials, textures, images and meshes are pruned, and the nodes that drew them stay, empty, as [prune](gltf-io.md#editing) leaves them. The stage looks untextured until `rebake` runs.
 - **Normals:** smooth, without creases (`mesh::smoothNormals`): around each vertex, its faces' unit normals weighted by their angle at it, as `normals` weighs them. No crease angle splits the welded vertices: the low-poly surface stays one piece, and its normals are the directions `rebake` casts rays along.
 - **Kept as they are:** skinned and morphed primitives, which have no single surface to merge (`skinned-or-morphed-kept`), and points and lines.
-- **Report:** besides the usual figures, `sceneSize` (the longest side of the scene's bounding box, in world units) and `borders`: the open-border vertices of the merged input, and how far they are from the output's open-border edges (`distance.max` and `distance.p99`, relative to the scene's size, as the error is). Parts removed whole, smaller than the error, don't count. A tiler sizes skirts from `p99`: holes in the scan that close up when simplified are open borders too, and set the maximum.
+- **Report:** besides the usual figures:
+  - `sceneSize`: the longest side of the scene's bounding box, in world units.
+  - `borders`: the open-border vertices of the merged input once seams are welded, and how far they are from the output's open-border edges (`distance.max` and `distance.p99`, relative to the scene's size, as the error is). Parts removed whole, smaller than the error, don't count. A tiler sizes skirts from `p99`: holes in the scan that close up when simplified are open borders too, and set the maximum.
+  - `seams.welded`: the vertices welded across seams.
+  - `folded`: output faces whose winding turns them away from the mean of their corners' smooth normals, where the surface folds over itself. A viewer culling back faces shows a hole there; a double-sided material hides it. On the terrain scan's tiles, 0.5 to 1 % of faces at an error of 0.001, and 3 % on `terrain-tile-f` at 0.2 m.
 
 On the terrain scan's tiles, at the error that keeps UVs at 4,450 faces on a 256,000-face tile:
 
-| Tile | Faces | Error | Kept UVs | Positions only | `--lock-border` | Border moved, max and p99 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `terrain-tile-b` | 256,474 | 0.01 | 4,450 | 140 | 2,118 | 1.8 and 0.7 × the error |
-| `terrain-tile-b` | 256,474 | 0.001 | | 3,668 | | 2.0 and 1.5 × |
-| `terrain-tile-e` | 186,699 | 0.001 | | 2,661 | | 3.2 and 1.2 × |
-| `terrain-tile-c` | 578,440 | 0.001 | | 22,177 | | 2.5 and 1.3 × |
-| `terrain-tile-a` | 32,154,679 | 0.001 | | 55,377 | | 11 and 0.9 × |
+| Tile | Faces | Error | Kept UVs | Positions only | `--lock-border` | Seams welded | Border moved, max and p99 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `terrain-tile-b` | 256,474 | 0.01 | 4,450 | 130 | 1,197 | 712 | 1.7 and 0.9 × the error |
+| `terrain-tile-b` | 256,474 | 0.001 | | 3,506 | | 307 | 2.0 and 1.5 × |
+| `terrain-tile-e` | 186,699 | 0.001 | | 2,661 | | 0 | 3.2 and 1.2 × |
+| `terrain-tile-c` | 578,440 | 0.001 | | 22,177 | | 0 | 2.5 and 1.3 × |
+| `terrain-tile-f` | 3,666,789 | 0.001 | | 26,325 | | 2,970 | 1.6 and 1.0 × |
+| `terrain-tile-a` | 32,154,679 | 0.001 | | 52,229 | | 36,129 | 7.1 and 0.9 × |
 
-The 32-million-face tile takes 103 s, with a heap of 258 MiB (the working arrays' budget). Merging needs the whole scene's positions and triangles at once, in working arrays, and the border measure sorts the merged surface's edges.
+The 32-million-face tile takes 64 s, with a heap of 263 MiB (the working arrays' budget). Merging needs the whole scene's positions and triangles at once, in working arrays, and the border measure sorts the merged surface's edges.
+
+### Seams
+
+Scans cut into chunks often give each chunk its own vertices along the cuts, at positions that differ in their last bits, so the bit-for-bit weld doesn't join them: each side of such a seam is an open border. Simplified without locks, each side moves on its own, and cracks open, where the background shows through. On `terrain-tile-f`, 3,000 seam vertices are 0.1 to 0.5 mm from their partners; at an error of 0.2 m, the simplified tile has five open borders, four of them cracks along seams 2.4 to 36 m long, where it should have one, its outline.
+
+So open-border vertices within a tenth of the error of each other are welded, before simplifying: the lowest index takes the others' place, through any chain of them, and triangles left with a repeated vertex go. A tenth of the error moves nothing visibly at that error, and is far above the gaps seams have (on `terrain-tile-f`, any tolerance from 0.5 to 3 mm welds the same vertices). After it, the tiles checked (`terrain-tile-a`, `-b`, `-e` and `-f`, at 0.06 to 0.2 m) each have one open border, their outline. Only open-border vertices are candidates, so the weld can't pinch the surface's interior. `--lock-border` then keeps only the real borders: on `terrain-tile-f` at 0.08 m, 9,444 faces, where locking the seams too kept 15,539.
 
 ## Triangle soups
 

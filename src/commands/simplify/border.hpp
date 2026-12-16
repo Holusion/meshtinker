@@ -31,4 +31,13 @@ BorderDistance borderDistance(const float* positions, std::size_t vertex_count, 
                               std::size_t before_count, const std::uint32_t* after, std::size_t after_count,
                               common::Workspace& workspace);
 
+// Welds each open-border vertex of `indices` to the open-border vertices
+// within `tolerance` of it, through any chain of them: they take the lowest
+// index among them, and triangles left with a repeated vertex go. Two
+// pieces of surface that meet along a seam without sharing vertices, as
+// scans cut into chunks do, are then one surface there. Returns the vertices
+// welded to another.
+std::uint64_t weldSeams(const float* positions, std::size_t vertex_count, common::LargeArray<std::uint32_t>& indices,
+                        double tolerance, common::Workspace& workspace);
+
 } // namespace meshtinker::simplify

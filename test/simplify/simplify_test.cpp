@@ -1,3 +1,4 @@
+#include "commands/simplify/border.hpp"
 #include "commands/simplify/simplify.hpp"
 
 #include "meshtinker/gltf/document.hpp"
@@ -7,11 +8,13 @@
 #include "support/check.hpp"
 #include "support/fixtures.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <random>
 #include <set>
 
 namespace fs = std::filesystem;
@@ -483,10 +486,23 @@ TEST_CASE(positions_only_merges_one_surface) {
 }
 
 // With --lock-border, the merged surface keeps every open-border position,
-// in world space: scan-tiles' node scales and translates it.
+// in world space: scan-tiles' node scales and translates it. Where the
+// band closes on itself (phi 0 and 2 pi), its two sides are 1e-16 apart:
+// that seam is welded, and is no border any more.
 TEST_CASE(positions_only_locks_open_borders) {
     const Document input = Document::read(test::fixture("scan-tiles").model);
-    const std::set<std::array<float, 3>> border = openBorder(input);
+    std::set<std::array<float, 3>> border;
+    const std::set<std::array<float, 3>> all_border = openBorder(input);
+    for (const auto& p : all_border) {
+        std::size_t near = 0;
+        for (const auto& q : all_border) {
+            near += std::abs(p[0] - q[0]) + std::abs(p[1] - q[1]) + std::abs(p[2] - q[2]) < 1e-6F ? 1U : 0U;
+        }
+        if (near == 1) {
+            border.insert(p);
+        }
+    }
+    CHECK(border.size() < all_border.size());
     const Run result = run("scan-tiles", 0.01, true, true);
     const std::set<std::array<float, 3>> kept = allPositions(Document::read(result.model));
     const cgltf_node& node = input.data().nodes[0];
@@ -499,7 +515,27 @@ TEST_CASE(positions_only_locks_open_borders) {
         CHECK(kept.count(world) == 1);
     }
     CHECK_EQ(result.report.border_max, 0.0);
-    CHECK_EQ(result.report.border_vertices, std::uint64_t{border.size()});
+    // The seam's two ends stay on the rims, once each.
+    CHECK_EQ(result.report.border_vertices, std::uint64_t{border.size() + 2});
+}
+
+// Chunks that meet without sharing vertices are welded along their seam:
+// the merged surface's only open border is its outline, where unwelded
+// chunks would each move their side of the seam and open a crack.
+TEST_CASE(positions_only_welds_seams) {
+    const Document input = Document::read(test::fixture("scan-seams").model);
+    std::size_t seam = 0;
+    for (const auto& p : openBorder(input)) {
+        seam += std::abs(p[0] - 1) < 0.001F && p[2] > 0.1F && p[2] < 0.9F ? 1U : 0U;
+    }
+    CHECK(seam > 10);
+    const Run result = run("scan-seams", 0.01, false, true);
+    CHECK_EQ(result.report.seams_welded, std::uint64_t{9});
+    CHECK_EQ(result.report.folded_faces, std::uint64_t{0});
+    for (const auto& p : openBorder(Document::read(result.model))) {
+        const float outline = std::min({p[0], 2 - p[0], p[2], 1 - p[2]});
+        CHECK(outline < 0.05F);
+    }
 }
 
 // Meshes go into world space through every node and instance that draws
@@ -568,5 +604,103 @@ TEST_CASE(positions_only_keeps_skinned_and_morphed) {
         const Document output = Document::read(result.model);
         CHECK_EQ(output.data().meshes_count, std::size_t{1});
         CHECK_EQ(output.data().meshes[0].primitives_count, std::size_t{1});
+    }
+}
+
+// The border measure's grid search finds the same distances as measuring
+// every edge, on triangles of many sizes: before, a soup of small ones,
+// all edges open; after, larger ones over the same points.
+TEST_CASE(border_distance_matches_brute_force) {
+    common::Workspace workspace(test::workDirectory("simplify/border-distance"), false);
+    std::mt19937 random(7);
+    std::uniform_real_distribution<float> unit(0, 1);
+    for (int round = 0; round < 20; ++round) {
+        const std::uint32_t vertex_count = 600;
+        std::vector<float> positions(3 * std::size_t{vertex_count});
+        for (float& x : positions) {
+            x = unit(random);
+        }
+        std::vector<std::uint32_t> before;
+        std::vector<std::uint32_t> after;
+        std::uniform_int_distribution<std::uint32_t> pick(0, vertex_count - 1);
+        for (int t = 0; t < 100; ++t) {
+            for (int k = 0; k < 3; ++k) {
+                before.push_back(pick(random));
+            }
+        }
+        // One part: the measure leaves out parts the output removed whole.
+        for (std::uint32_t v = 1; v + 1 < vertex_count; v += 2) {
+            before.insert(before.end(), {0, v, v + 1});
+        }
+        // After: few triangles, some long and some short edges.
+        for (int t = 0; t < 4 + round; ++t) {
+            const std::uint32_t a = pick(random);
+            const std::uint32_t c = t % 2 == 0 ? pick(random) : (a + 1) % vertex_count;
+            after.insert(after.end(), {a, pick(random), c});
+        }
+        const simplify::BorderDistance measured =
+            simplify::borderDistance(positions.data(), vertex_count, before.data(), before.size(), after.data(), after.size(), workspace);
+        // Brute force over the same open edges.
+        std::map<std::pair<std::uint32_t, std::uint32_t>, int> count;
+        for (std::size_t t = 0; t < after.size(); t += 3) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                const std::uint32_t a = after[t + k];
+                const std::uint32_t b = after[t + (k + 1) % 3];
+                ++count[{std::min(a, b), std::max(a, b)}];
+            }
+        }
+        std::set<std::uint32_t> border;
+        std::map<std::pair<std::uint32_t, std::uint32_t>, int> before_count;
+        for (std::size_t t = 0; t < before.size(); t += 3) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                const std::uint32_t a = before[t + k];
+                const std::uint32_t b = before[t + (k + 1) % 3];
+                ++before_count[{std::min(a, b), std::max(a, b)}];
+            }
+        }
+        for (const auto& [edge, n] : before_count) {
+            if (n == 1) {
+                border.insert(edge.first);
+                border.insert(edge.second);
+            }
+        }
+        const auto point = [&](std::uint32_t v) {
+            const std::size_t i = 3 * std::size_t{v};
+            return std::array<double, 3>{positions[i], positions[i + 1], positions[i + 2]};
+        };
+        double worst = 0;
+        for (const std::uint32_t v : border) {
+            const auto p = point(v);
+            double best = 1e300;
+            for (const auto& [edge, n] : count) {
+                if (n != 1) {
+                    continue;
+                }
+                const auto a = point(edge.first);
+                const auto b = point(edge.second);
+                std::array<double, 3> ab{};
+                std::array<double, 3> ap{};
+                double length2 = 0;
+                double along = 0;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    ab[k] = b[k] - a[k];
+                    ap[k] = p[k] - a[k];
+                    length2 += ab[k] * ab[k];
+                    along += ap[k] * ab[k];
+                }
+                const double t = length2 > 0 ? std::clamp(along / length2, 0.0, 1.0) : 0;
+                double d2 = 0;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    d2 += (ap[k] - t * ab[k]) * (ap[k] - t * ab[k]);
+                }
+                best = std::min(best, std::sqrt(d2));
+            }
+            worst = std::max(worst, best);
+        }
+        CHECK(std::abs(measured.max - worst) < 1e-6);
+        if (test::failureCount() > 0) {
+            std::fprintf(stderr, "  round %d: measured %f, brute force %f\n", round, measured.max, worst);
+            return;
+        }
     }
 }

@@ -45,6 +45,7 @@ Skirts (strips hanging from a tile's edge to hide cracks between tiles at differ
 - **Charts:** xatlas `Generate` (`ComputeCharts`, then `PackCharts`) on the low-poly model, all primitives together. Any UVs the low-poly model has are replaced. The low-poly model is small by design, so xatlas's memory (about 65 bytes a face, [uv.md](uv.md#time-and-memory)) doesn't matter.
 - **Size:** xatlas packs the charts at the scale that makes the atlas's longest side `--size` texels, or just under (it estimates the scale, and `rebake` repacks until it fits). The image is cropped to the atlas, each side rounded up to a multiple of 4 for `ktx`: it is square only when the charts are.
 - **Padding:** `--padding` texels between charts. Every texel no sample reached is filled by push-pull from the baked ones (`image::fill`, which `uv` uses too), so mipmaps don't mix colour with black. Neighbouring charts still blend at the mip levels where they meet: keeping them apart down to a 32-texel mip needs `size/32` texels of padding.
+- **Too many charts:** each chart takes at least a texel and its padding, whatever the scale, so thousands of charts may not fit `--size` with `--padding` around each. The padding then halves until they fit, down to none, with a counted warning (`rebake-padding-reduced`) and the padding used in the report (`atlas.padding`). Charts that don't fit even without padding are an error (`atlas-failed`).
 - **Edge texels:** a texel belongs to the triangle whose interior holds its centre, else to the nearest one within 0.75 texel (about half its diagonal), so that the texels bilinear filtering reads along a chart's edge hold the chart's colour. Its sample points outside that triangle are brought onto it.
 
 ### 2. Rays from the low-poly surface to the source
@@ -109,7 +110,7 @@ From a terrain scan tile, baked at 1024 (`--json`, after `format` and `tool`):
 {
   "source": {"stage": null, "primitives": 8, "faces": 256474, "images": 8},
   "target": {"primitives": 1, "faces": 3668, "vertices": {"before": 2145, "after": 2679}},
-  "atlas": {"size": [848, 1004], "charts": 111, "occupancy": 0.686},
+  "atlas": {"size": [848, 1004], "charts": 111, "padding": 4, "occupancy": 0.686},
   "sceneSize": 25.9,
   "maxDistance": 0.00152,
   "texels": {"total": 851392, "covered": 583834, "sampled": 583660, "filledByPushPull": 267732},

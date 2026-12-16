@@ -30,7 +30,7 @@ nlohmann::ordered_json toJson(const Report& report, nlohmann::ordered_json heade
     json["target"] = {{"primitives", report.target_primitives},
                       {"faces", report.target_faces},
                       {"vertices", {{"before", report.vertices_before}, {"after", report.vertices_after}}}};
-    json["atlas"] = {{"size", {report.width, report.height}}, {"charts", report.charts}, {"occupancy", report.occupancy}};
+    json["atlas"] = {{"size", {report.width, report.height}}, {"charts", report.charts}, {"padding", report.padding}, {"occupancy", report.occupancy}};
     json["sceneSize"] = report.scene_size;
     json["maxDistance"] = report.max_distance;
     json["texels"] = {{"total", report.texels_total},
