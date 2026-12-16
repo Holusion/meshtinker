@@ -18,7 +18,7 @@ namespace meshtinker::rebake {
 
 constexpr std::uint32_t default_size = 2048;
 constexpr std::uint32_t default_samples = 2;
-constexpr std::uint32_t default_padding = 4;
+constexpr std::uint32_t default_padding = 2;
 
 struct Options {
     gltf::ReadOptions read;

@@ -46,7 +46,7 @@ fs::path positionsOnly(const std::string& name, double error, const fs::path& di
 }
 
 Baked bake(const fs::path& low, const std::string& source, const fs::path& directory, std::uint32_t size = 256,
-           std::uint32_t padding = 4) {
+           std::uint32_t padding = rebake::default_padding) {
     rebake::Options options;
     options.size = size;
     options.padding = padding;

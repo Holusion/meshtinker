@@ -44,7 +44,7 @@ Skirts (strips hanging from a tile's edge to hide cracks between tiles at differ
 
 - **Charts:** xatlas `Generate` (`ComputeCharts`, then `PackCharts`) on the low-poly model, all primitives together. Any UVs the low-poly model has are replaced. The low-poly model is small by design, so xatlas's memory (about 65 bytes a face, [uv.md](uv.md#time-and-memory)) doesn't matter.
 - **Size:** xatlas packs the charts at the scale that makes the atlas's longest side `--size` texels, or just under (it estimates the scale, and `rebake` repacks until it fits). The image is cropped to the atlas, each side rounded up to a multiple of 4 for `ktx`: it is square only when the charts are.
-- **Padding:** `--padding` texels between charts. Every texel no sample reached is filled by push-pull from the baked ones (`image::fill`, which `uv` uses too), so mipmaps don't mix colour with black. Neighbouring charts still blend at the mip levels where they meet: keeping them apart down to a 32-texel mip needs `size/32` texels of padding.
+- **Padding:** `--padding` texels between charts. Every texel no sample reached is filled by push-pull from the baked ones (`image::fill`, which `uv` uses too), so mipmaps don't mix colour with black. Neighbouring charts still blend at the mip levels where they meet: keeping them apart down to a 32-texel mip needs `size/32` texels of padding. The default, 2, comes from the large terrain tile at 0.03 m and `--size 1024` (2,408 charts), compressed to ETC1S and rendered at mips 1 to 5 against a render of the full-resolution texture with many samples per pixel. Padding 2 instead of 4 raised occupancy from 0.27 to 0.51, and came closer to the reference at every mip from 1 to 5, by 4 to 10 % in mean error; the 99th percentile was lower too, but at mip 5 (4 % higher). Neither atlas had black texels to bleed from the gutters. The charts are twice as sharp, which outweighs their narrower gutters.
 - **Too many charts:** each chart takes at least a texel and its padding, whatever the scale, so thousands of charts may not fit `--size` with `--padding` around each. The padding then halves until they fit, down to none, with a counted warning (`rebake-padding-reduced`) and the padding used in the report (`atlas.padding`). Charts that don't fit even without padding are an error (`atlas-failed`).
 - **Edge texels:** a texel belongs to the triangle whose interior holds its centre, else to the nearest one within 0.75 texel (about half its diagonal), so that the texels bilinear filtering reads along a chart's edge hold the chart's colour. Its sample points outside that triangle are brought onto it.
 
@@ -101,7 +101,7 @@ Both passes run on every core: over the covered texels, then over the samples of
 | `--source-stage N` | | In a chain, the stage to read the source from, instead of the newest stage before simplification. |
 | `--size N` | 2048 | The longest side of the baked texture, in texels. |
 | `--samples N` | 2 | Samples per texel along each axis. |
-| `--padding N` | 4 | Texels between charts. |
+| `--padding N` | 2 | Texels between charts. |
 
 ## Report
 
@@ -111,14 +111,14 @@ From a terrain scan tile, baked at 1024 (`--json`, after `format` and `tool`):
 {
   "source": {"stage": null, "primitives": 8, "faces": 256474, "images": 8},
   "target": {"primitives": 1, "faces": 3668, "vertices": {"before": 2145, "after": 2679}},
-  "atlas": {"size": [848, 1004], "charts": 111, "padding": 4, "occupancy": 0.686},
+  "atlas": {"size": [876, 1020], "charts": 111, "padding": 2, "occupancy": 0.685},
   "sceneSize": 25.9,
   "maxDistance": 0.00152,
-  "texels": {"total": 851392, "covered": 583834, "sampled": 583660, "filledByPushPull": 267732},
-  "samples": {"total": 2335336, "hit": 2324863, "fallback": 9595, "missed": 878},
+  "texels": {"total": 893520, "covered": 612091, "sampled": 611913, "filledByPushPull": 281607},
+  "samples": {"total": 2448364, "hit": 2437389, "fallback": 10068, "missed": 907},
   "hitDistance": {"mean": 0.000141, "p95": 0.000533, "max": 0.00152},
-  "seconds": 27.5,
-  "files": [{"name": "baked.gltf", "byteSize": 1503}, {"name": "baked.bin", "byteSize": 107736}, {"name": "src.png", "byteSize": 1123540}],
+  "seconds": 7.4,
+  "files": [{"name": "baked.gltf", "byteSize": 1503}, {"name": "baked.bin", "byteSize": 107736}, {"name": "src.png", "byteSize": 1168816}],
   "diagnostics": []
 }
 ```
@@ -134,10 +134,10 @@ On the terrain scan's tiles, the low-poly model from `simplify --positions-only 
 
 | Tile | Source | Low-poly | `--size` | Atlas | Hit, fell back, missed | Time | Heap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `terrain-tile-b` | 256,474 faces, 8 images | 3,668 faces | 1024 | 848 × 1004, 111 charts, 69 % covered | 99.55 %, 0.41 %, 0.04 % | 8 s | 1.1 GiB |
-| `terrain-tile-a` | 32,154,679 faces, 31 images | 55,377 faces | 2048 | 2008 × 2012, 4,112 charts, 44 % covered | 99.54 %, 0.44 %, 0.02 % | 63 s | 1.1 GiB |
+| `terrain-tile-b` | 256,474 faces, 8 images | 3,668 faces | 1024 | 876 × 1020, 111 charts, 69 % covered | 99.55 %, 0.41 %, 0.04 % | 7 s | 1.0 GiB |
+| `terrain-tile-a` | 32,154,679 faces, 31 images | 55,377 faces | 2048 | 1996 × 1996, 4,112 charts, 62 % covered | 99.59 %, 0.39 %, 0.02 % | 56 s | 1.1 GiB |
 
-On 4 cores, while another job kept them half busy. On the large tile, reading the source and building its index takes 16 s, the 7 million samples' rays 27 s, and decoding and sampling the 31 images the rest, about 1.3 s each, two at a time. The heap holds two decoded 8k images and their mips (340 MB each), one of them while it is being decoded, which takes up to twice the image, and the working arrays (256 MiB). Decoding one image at a time, and building the index and the mips on one thread, takes 186 s and 770 MiB on the large tile under the same load: the second image costs about 400 MiB for a third of the time. xatlas's many small charts on a fragmented low-poly surface waste half the atlas: top-down charts for terrain are planned ([Later](#later)).
+On 4 cores, with `--padding 2`. On the large tile, reading the source and building its index takes 13 s, the 10 million samples' rays 23 s, and decoding and sampling the 31 images the rest, about 1.3 s each, two at a time. The heap holds two decoded 8k images and their mips (340 MB each), one of them while it is being decoded, which takes up to twice the image, and the working arrays (256 MiB). Decoding one image at a time, and building the index and the mips on one thread, takes 186 s and 770 MiB on the large tile with `--padding 4`, against 63 s and 1.1 GiB in parallel under the same load: the second image costs about 400 MiB for a third of the time. xatlas's many small charts on a fragmented low-poly surface still leave a third of the atlas empty at padding 2: top-down charts for terrain are planned ([Later](#later)).
 
 On the whole terrain scan, 64 tiles of 1 to 49 million source faces, baked with `simplify --positions-only` at 0.08 m and `--size 512` (Thumb), and at 0.03 m and `--size 1024` (Low), with `--padding 4`:
 
